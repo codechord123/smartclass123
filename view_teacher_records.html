@@ -1,0 +1,26 @@
+{teacherTab === "daily_records" && (
+  <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden animate-in fade-in max-w-4xl mx-auto">
+    <div className="flex justify-between items-center p-2.5 border-b bg-gray-50">
+      <h2 className="text-xs font-black text-gray-800">일일 점검 확인</h2>
+      <input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="text-[10px] font-bold p-1 rounded border outline-none"/>
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full text-[10px] text-left">
+        <thead className="bg-blue-50 text-blue-800 border-b"><tr><th className="p-1.5 text-center w-10">번호</th><th className="p-1.5 text-center w-16">이름</th><th className="p-1.5 text-center w-12">합계</th><th className="p-1.5">제공 내역</th></tr></thead>
+        <tbody>
+          {students.map(s => {
+            const { dailyScore, checkedBy } = getDailyDetails(selectedDate, s.id);
+            return (
+              <tr key={s.id} className="border-b hover:bg-gray-50 text-sm">
+                <td className="p-1.5 text-center font-bold">{s.id}</td>
+                <td className="p-1.5 text-center font-bold">{s.name}</td>
+                <td className="p-1.5 text-center font-black">{dailyScore>0?`+${dailyScore}`:dailyScore}점</td>
+                <td className="p-1.5">{checkedBy.length>0 ? <div className="flex flex-wrap gap-1">{checkedBy.map((r,i) => <span key={i} className="text-[8px] bg-gray-100 border px-1 rounded">{r}</span>)}</div> : <span className="text-[8px] text-gray-400">없음</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </div>
+)}

@@ -1,0 +1,183 @@
+// ── 점수 부여 (선생님)
+const adjustTeacherScore = async (studentId, delta, overrideDate = null, category = "teacher_racing") => {
+  const date = overrideDate || selectedDate || getLocalDateString(new Date());
+  const currentVal = (records || {})[date]?.[category]?.[studentId] || 0;
+  const newVal = currentVal + delta;
+  setRecords(prev => { const s = prev || {}; const d = s[date] || {}; const c = d[category] || {}; return { ...s, [date]: { ...d, [category]: { ...c, [studentId]: newVal } } }; });
+  if (dbUser && db) {
+    try { await updateDoc(doc(db, "classData", "mainState"), { [`records.${date}.${category}.${studentId}`]: increment(delta) }); if (delta > 0) showToast("+1점 처리되었습니다."); if (delta < 0) showToast("-1점 처리되었습니다."); }
+    catch (e) { await setDoc(doc(db, "classData", "mainState"), { records: { [date]: { [category]: { [studentId]: newVal } } } }, { merge: true }); }
+  }
+};
+
+const adjustTeacherReading = async (studentId, delta) => {
+  setBooksRead(prev => ({ ...prev, [studentId]: Math.max(0, (prev[studentId] || 0) + delta) }));
+  try { await updateDoc(doc(db, "classData", "mainState"), { [`booksRead.${studentId}`]: increment(delta) }); }
+  catch (e) { await setDoc(doc(db, "classData", "mainState"), { booksRead: { [studentId]: Math.max(0, delta) } }, { merge: true }); }
+  showToast(`독서 마라톤 ${delta > 0 ? "+1권 처리됨" : "-1권 차감됨"}`);
+};
+
+const setPeerRecord = async (checkerId, checkerRole, targetId, point) => {
+  const today = getLocalDateString(new Date());
+  const newVal = point !== 0 ? `[v] ${point}_${checkerRole}` : false;
+  setRecords(prev => { const s = prev || {}; return { ...s, [today]: { ...(s[today] || {}), [checkerId]: { ...(s[today]?.[checkerId] || {}), [targetId]: newVal } } }; });
+  if (dbUser && db) {
+    try { await updateDoc(doc(db, "classData", "mainState"), { [`records.${today}.${checkerId}.${targetId}`]: newVal }); }
+    catch (e) { await setDoc(doc(db, "classData", "mainState"), { records: { [today]: { [checkerId]: { [targetId]: newVal } } } }, { merge: true }); }
+  }
+};
+
+const setTurtleRecord = async (checkerId, targetId, newPts) => {
+  const today = getLocalDateString(new Date());
+  const newVal = newPts !== 0 ? `[거북이] ${newPts}` : false;
+  setRecords(prev => { const s = prev || {}; return { ...s, [today]: { ...(s[today] || {}), [checkerId]: { ...(s[today]?.[checkerId] || {}), [targetId]: newVal } } }; });
+  if (dbUser && db) {
+    try { await updateDoc(doc(db, "classData", "mainState"), { [`records.${today}.${checkerId}.${targetId}`]: newVal }); }
+    catch (e) { await setDoc(doc(db, "classData", "mainState"), { records: { [today]: { [checkerId]: { [targetId]: newVal } } } }, { merge: true }); }
+  }
+};
+
+// ── 자리 배치 (교실)
+const toggleGridCell = (index) => {
+  if (!isLayoutEditMode) return;
+  const newConfig = [...gridConfig]; newConfig[index] = (newConfig[index] + 1) % 4;
+  setGridConfig(newConfig);
+  if (newConfig[index] === 0) {
+    const newSeating = [...classroomSeating]; newSeating[index] = null;
+    const newLocked = [...lockedSeats]; newLocked[index] = false;
+    setClassroomSeating(newSeating); setLockedSeats(newLocked);
+    saveToDB({ gridConfig: newConfig, lockedSeats: newLocked, classroomSeating: newSeating });
+  } else saveToDB({ gridConfig: newConfig });
+};
+
+const generateClassroomSeating = (e) => {
+  if (e && e.ctrlKey && secretClassroomSeating && secretClassroomSeating.some(s => s !== null)) {
+    setClassroomSeating(secretClassroomSeating); saveToDB({ classroomSeating: secretClassroomSeating }); showToast("🤫 몰래 자리가 배정되었습니다!"); return;
+  }
+  let activeIndices = [], maleIndices = [], femaleIndices = [], anyIndices = [];
+  for (let i = 0; i < 35; i++) {
+    if (gridConfig[i] > 0) { activeIndices.push(i); if (gridConfig[i] === 2) maleIndices.push(i); else if (gridConfig[i] === 3) femaleIndices.push(i); else anyIndices.push(i); }
+  }
+  if (activeIndices.length < students.length) showToast(`⚠️ 활성화된 책상(${activeIndices.length}개)이 학생 수(${students.length}명)보다 적습니다!`);
+  const lockedIds = [];
+  activeIndices.forEach(idx => { if (lockedSeats[idx] && classroomSeating[idx]) { lockedIds.push(classroomSeating[idx].id); maleIndices = maleIndices.filter(i => i !== idx); femaleIndices = femaleIndices.filter(i => i !== idx); anyIndices = anyIndices.filter(i => i !== idx); } });
+  let boys = robustShuffle(students.filter(s => s.gender === "M" && !lockedIds.includes(s.id)));
+  let girls = robustShuffle(students.filter(s => s.gender === "F" && !lockedIds.includes(s.id)));
+  let newSeats = new Array(35).fill(null);
+  activeIndices.forEach(idx => { if (lockedSeats[idx] && classroomSeating[idx]) newSeats[idx] = classroomSeating[idx]; });
+  maleIndices.forEach(idx => { if (boys.length > 0) newSeats[idx] = boys.shift(); });
+  femaleIndices.forEach(idx => { if (girls.length > 0) newSeats[idx] = girls.shift(); });
+  let isBoyTurn = true;
+  anyIndices.forEach(idx => {
+    let next = null;
+    if (isBoyTurn && boys.length > 0) next = boys.shift();
+    else if (!isBoyTurn && girls.length > 0) next = girls.shift();
+    else if (boys.length > 0) next = boys.shift();
+    else if (girls.length > 0) next = girls.shift();
+    newSeats[idx] = next || null; isBoyTurn = !isBoyTurn;
+  });
+  setClassroomSeating(newSeats); saveToDB({ classroomSeating: newSeats }); showToast("🎲 자리가 조건에 맞게 배치되었습니다!");
+};
+
+const saveClassroomLayout = async () => {
+  const name = seatingSaveName.trim() || `${new Date().getMonth()+1}월 ${new Date().getDate()}일 자리`;
+  if (!classroomSeating.some(s => s !== null)) return showToast("⚠️ 자리를 먼저 뽑아주세요!");
+  const layoutData = { seating: classroomSeating.map(s => s ? {...s} : null), grid: [...gridConfig] };
+  setSavedClassroomSeating(prev => ({ ...prev, [name]: layoutData }));
+  const newHistory = { ...(classroomHistory || {}) };
+  students.forEach(s => { if (!newHistory[s.name]) newHistory[s.name] = { front: 0, middle: 0, back: 0 }; });
+  classroomSeating.forEach((student, index) => {
+    if (!student) return;
+    const rowNum = Math.floor(index / 7) + 1;
+    if (!newHistory[student.name]) newHistory[student.name] = { front: 0, middle: 0, back: 0 };
+    if (rowNum <= 2) newHistory[student.name].front += 1;
+    else if (rowNum === 3) newHistory[student.name].middle += 1;
+    else newHistory[student.name].back += 1;
+  });
+  setClassroomHistory(newHistory);
+  await setDoc(doc(db, "savedClassroomSeating", name), { layout: layoutData });
+  await updateDoc(doc(db, "classData", "mainState"), { classroomHistory: newHistory });
+  setSeatingSaveName(""); showToast(`💾 '${name}' 저장 및 통계 반영 완료!`);
+};
+
+const loadClassroomLayout = (name) => {
+  const layout = savedClassroomSeating[name]; if (!layout) return;
+  const seating = Array.isArray(layout) ? layout : layout.seating;
+  const grid = Array.isArray(layout) ? gridConfig : layout.grid;
+  const cloned = seating.map(s => s ? {...s} : null);
+  setClassroomSeating(cloned); if (!Array.isArray(layout)) setGridConfig([...grid]);
+  setLockedSeats(new Array(35).fill(false));
+  saveToDB({ classroomSeating: cloned, gridConfig: Array.isArray(layout) ? gridConfig : [...grid], lockedSeats: new Array(35).fill(false) });
+  showToast(`📂 '${name}' 자리를 불러왔습니다.`);
+};
+
+const deleteClassroomLayout = (name) => {
+  setConfirmModal({ title: "교실 자리 삭제", message: `'${name}' 기록을 삭제하시겠습니까?`,
+    onConfirm: async () => {
+      const newSaved = { ...(savedClassroomSeating || {}) }; delete newSaved[name];
+      setSavedClassroomSeating(newSaved); await deleteDoc(doc(db, "savedClassroomSeating", name));
+      setConfirmModal(null); showToast("🗑️ 삭제되었습니다.");
+    }
+  });
+};
+
+const clearClassroomHistory = () => {
+  setConfirmModal({ title: "착석 통계 초기화", message: "교실 자리 누적 착석 통계를 초기화하시겠습니까?",
+    onConfirm: () => { setClassroomHistory({}); saveToDB({ classroomHistory: {} }); setConfirmModal(null); showToast("🗑️ 초기화되었습니다."); }
+  });
+};
+
+const openSecretSeatingModal = () => {
+  setTempSecretSeating(classroomSeating && classroomSeating.some(s => s !== null) ? [...classroomSeating] : new Array(35).fill(null));
+  setIsSecretModalOpen(true);
+};
+
+const saveSecretSeating = () => {
+  setSecretClassroomSeating(tempSecretSeating); saveToDB({ secretClassroomSeating: tempSecretSeating });
+  setIsSecretModalOpen(false); showToast("🤫 몰래 자리가 저장되었습니다. Ctrl + 자리 뽑기로 불러올 수 있습니다.");
+};
+
+// ── 급식 자리
+const getDerangedShuffle = (arr, prevArr) => {
+  let shuffled = [...arr], maxAttempts = 200;
+  while (maxAttempts > 0) {
+    for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+    let hasOverlap = false;
+    if (prevArr && prevArr.length > 0) { for (let i = 0; i < shuffled.length; i++) { if (shuffled[i] && prevArr[i] && shuffled[i].id === prevArr[i].id) { hasOverlap = true; break; } } }
+    if (!hasOverlap) break; maxAttempts--;
+  }
+  return shuffled;
+};
+
+const generateLunchSeating = () => {
+  const boys = students.filter(s => s.gender === "M"), girls = students.filter(s => s.gender === "F");
+  const dates = Object.keys(lunchHistory || {}).sort();
+  if (dates.length > 0) {
+    const last = lunchHistory[dates[dates.length - 1]];
+    setCurrentLunchBoys(getDerangedShuffle(boys, last.boys)); setCurrentLunchGirls(getDerangedShuffle(girls, last.girls));
+    showToast("🎲 이전 자리와 겹치지 않게 무작위로 배치했습니다.");
+  } else {
+    setCurrentLunchBoys(robustShuffle(boys)); setCurrentLunchGirls(robustShuffle(girls)); showToast("🎲 무작위로 초기 배치되었습니다.");
+  }
+};
+
+const saveLunchSeating = async () => {
+  const name = lunchDateInput || `${new Date().getMonth()+1}월 ${new Date().getDate()}일`;
+  if (currentLunchBoys.length === 0) return showToast("⚠️ 자리를 먼저 배치해주세요!");
+  const histData = { boys: currentLunchBoys, girls: currentLunchGirls };
+  setLunchHistory(prev => ({ ...prev, [name]: histData }));
+  await setDoc(doc(db, "lunchHistory", name), histData); showToast(`💾 ${name} 급식 자리가 저장되었습니다!`);
+};
+
+const loadSpecificLunchSeating = (dateStr) => {
+  if ((lunchHistory || {})[dateStr]) { setCurrentLunchBoys(lunchHistory[dateStr].boys); setCurrentLunchGirls(lunchHistory[dateStr].girls); showToast(`📂 ${dateStr} 불러왔습니다.`); }
+};
+
+const deleteSpecificLunchSeating = (dateStr) => {
+  setConfirmModal({ title: "급식 자리 삭제", message: `'${dateStr}' 기록을 삭제하시겠습니까?`,
+    onConfirm: async () => {
+      const newHistory = { ...(lunchHistory || {}) }; delete newHistory[dateStr]; setLunchHistory(newHistory);
+      await deleteDoc(doc(db, "lunchHistory", dateStr)); setConfirmModal(null); showToast("🗑️ 삭제되었습니다.");
+    }
+  });
+};

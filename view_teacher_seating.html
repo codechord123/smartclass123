@@ -1,0 +1,144 @@
+{teacherTab === "main_seating" && (
+  <div className="animate-in fade-in duration-300 max-w-5xl mx-auto space-y-4">
+    <div className="flex justify-center space-x-2 mb-2">
+      <button type="button" onClick={() => setSeatingTab("classroom")} className={`px-5 py-2 rounded-full font-bold text-xs border transition ${seatingTab==="classroom"?"bg-indigo-600 text-white border-indigo-600 shadow":"bg-white text-gray-500 border-gray-200"}`}>🏫 교실 자리</button>
+      <button type="button" onClick={() => setSeatingTab("lunch")} className={`px-5 py-2 rounded-full font-bold text-xs border transition ${seatingTab==="lunch"?"bg-orange-500 text-white border-orange-500 shadow":"bg-white text-gray-500 border-gray-200"}`}>🍲 급식 자리</button>
+    </div>
+
+    {seatingTab === "classroom" && (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div className="lg:col-span-2 bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col h-[520px]">
+          <div className="flex justify-between items-center mb-3 shrink-0">
+            <div><h2 className="text-sm font-black text-gray-800">교실 자리 배치</h2><p className="text-[9px] text-gray-500 mt-0.5">🔒 클릭 시 자리 고정 | Ctrl+뽑기 = 몰래자리</p></div>
+            <div className="flex gap-1 items-center bg-gray-50 p-1 rounded-lg border border-gray-200">
+              <button type="button" onClick={e => generateClassroomSeating(e)} className="px-2 py-1.5 bg-indigo-600 text-white rounded text-[10px] font-bold hover:bg-indigo-700">🎲 자리 뽑기</button>
+              <button type="button" onClick={() => setIsLayoutEditMode(!isLayoutEditMode)} className={`px-2 py-1.5 rounded text-[10px] font-bold ${isLayoutEditMode?"bg-red-600 text-white animate-pulse":"bg-slate-700 text-white hover:bg-slate-800"}`}>{isLayoutEditMode?"🛠️ 구조 저장":"📐 구조 수정"}</button>
+              <div className="w-px h-5 bg-gray-300 mx-0.5"></div>
+              <input type="text" value={seatingSaveName} onChange={e => setSeatingSaveName(e.target.value)} placeholder="저장 이름" className="px-1.5 py-1 text-[10px] rounded border outline-none w-24 focus:border-indigo-400"/>
+              <button type="button" onClick={saveClassroomLayout} className="px-2 py-1.5 bg-teal-600 text-white rounded text-[10px] font-bold hover:bg-teal-700">💾 저장</button>
+            </div>
+          </div>
+          <div className="w-full flex justify-center mb-4 shrink-0"><div className="w-1/2 py-1.5 bg-gray-700 text-white text-center rounded-lg font-bold text-[10px] shadow-inner">교 탁</div></div>
+          <div className="grid grid-cols-7 gap-1.5 flex-1 items-center">
+            {Array.from({length:35}).map((_,index) => {
+              const student = classroomSeating[index] || null;
+              const isDesk = gridConfig[index] > 0;
+              const deskType = gridConfig[index];
+              if (!isDesk && !isLayoutEditMode) return <div key={index} className="aspect-[4/3]"></div>;
+              let cls = "";
+              if (!isDesk) cls = "bg-transparent border-dashed border-gray-300";
+              else if (!student) { if (deskType===2) cls="bg-blue-50/50 border-dashed border-blue-400"; else if (deskType===3) cls="bg-pink-50/50 border-dashed border-pink-400"; else cls="bg-gray-50 border-dashed border-gray-300"; }
+              else { cls = student.gender==="M"?"bg-blue-50 border-blue-200":"bg-pink-50 border-pink-200"; if (deskType===2) cls+=" ring-2 ring-blue-400 ring-offset-1"; else if (deskType===3) cls+=" ring-2 ring-pink-400 ring-offset-1"; }
+              return (
+                <div key={index} onClick={() => toggleGridCell(index)}
+                  draggable={!isLayoutEditMode && isDesk && (!student || !lockedSeats[index])}
+                  onDragStart={e => { if (!isDesk || (student && lockedSeats[index])) { e.preventDefault(); return; } setDraggedClassroomIdx(index); }}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={e => {
+                    e.preventDefault(); if (!isDesk || isLayoutEditMode) return;
+                    if (draggedClassroomIdx !== null && draggedClassroomIdx !== index) {
+                      if (lockedSeats[index] || lockedSeats[draggedClassroomIdx]) { showToast("🔒 고정된 자리는 이동할 수 없습니다."); return; }
+                      const arr = [...classroomSeating]; [arr[draggedClassroomIdx], arr[index]] = [arr[index], arr[draggedClassroomIdx]];
+                      setClassroomSeating(arr); saveToDB({ classroomSeating: arr });
+                    }
+                  }}
+                  className={`relative p-1.5 rounded-lg flex flex-col items-center justify-center border aspect-[4/3] transition-all ${cls} ${isLayoutEditMode?"cursor-pointer hover:scale-105 shadow-sm":"active:cursor-grabbing"} ${!student && !isLayoutEditMode && isDesk?"opacity-50":""}`}
+                >
+                  {isDesk && !isLayoutEditMode && (
+                    <button type="button" onClick={e => { e.stopPropagation(); const nl=[...lockedSeats]; nl[index]=!nl[index]; setLockedSeats(nl); saveToDB({lockedSeats:nl}); }} className="absolute top-0.5 right-0.5 p-0.5 z-10 opacity-70 hover:opacity-100">
+                      {lockedSeats[index]?<Lock className="w-3 h-3 text-red-500"/>:<Unlock className="w-3 h-3 text-gray-300"/>}
+                    </button>
+                  )}
+                  {isDesk && student && (<><span className="absolute top-0.5 left-1 text-[7px] text-gray-400 font-bold">{Math.floor(index/7)+1}줄</span><span className={`text-[10px] font-bold ${student.gender==="M"?"text-blue-800":"text-pink-800"}`}>{student.name}</span></>)}
+                  {!isDesk && isLayoutEditMode && <span className="text-[8px] text-gray-400 font-bold">빈칸</span>}
+                  {isDesk && !student && isLayoutEditMode && <span className={`text-[8px] font-bold text-center leading-tight ${deskType===2?"text-blue-600":deskType===3?"text-pink-600":"text-gray-500"}`}>{deskType===1?"아무나":deskType===2?"남학생석":"여학생석"}<br/>(클릭)</span>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-200 flex flex-col h-[520px] gap-3">
+          <div className="flex-1 flex flex-col min-h-0">
+            <h2 className="text-[11px] font-black mb-1.5 flex items-center gap-1 text-indigo-700">📂 저장된 자리 목록</h2>
+            <div className="overflow-y-auto flex-1 custom-scrollbar border border-gray-100 rounded bg-gray-50 p-1 space-y-1">
+              {Object.keys(savedClassroomSeating||{}).length===0 ? <div className="text-gray-400 text-center py-4 text-[9px]">저장된 자리가 없습니다.</div> :
+                Object.keys(savedClassroomSeating||{}).map(name => (
+                  <div key={name} className="flex justify-between items-center bg-white p-1 rounded shadow-sm border border-gray-100 hover:border-indigo-200">
+                    <span className="text-[10px] font-bold text-gray-700 truncate mr-1 pl-1">{name}</span>
+                    <div className="flex gap-0.5 shrink-0">
+                      <button type="button" onClick={() => loadClassroomLayout(name)} className="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded text-[8px] font-bold">불러오기</button>
+                      <button type="button" onClick={() => deleteClassroomLayout(name)} className="bg-red-50 hover:bg-red-100 text-red-600 px-1.5 py-0.5 rounded text-[8px] font-bold"><Trash2 className="w-2.5 h-2.5"/></button>
+                    </div>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+          <div className="flex-1 flex flex-col min-h-0 border-t border-gray-100 pt-2">
+            <h2 className="text-[11px] font-black mb-1.5">📊 누적 착석 통계 (앞/뒤)</h2>
+            <div className="overflow-y-auto flex-1 custom-scrollbar border rounded">
+              <table className="w-full text-[9px] text-left border-collapse">
+                <thead className="sticky top-0 bg-gray-100 text-gray-600 border-b"><tr><th className="py-1 px-1">이름</th><th className="py-1 text-center">앞</th><th className="py-1 text-center">뒤</th></tr></thead>
+                <tbody className="divide-y divide-gray-100">
+                  {[...students].sort((a,b)=>((classroomHistory[b.name]?.back||0)-(classroomHistory[b.name]?.front||0))-((classroomHistory[a.name]?.back||0)-(classroomHistory[a.name]?.front||0))).map(s => {
+                    const h = classroomHistory[s.name]||{front:0,back:0};
+                    return <tr key={s.id}><td className="py-1 px-1 font-bold text-gray-700">{s.name}</td><td className="py-1 text-center text-indigo-600 font-bold">{h.front}</td><td className="py-1 text-center text-rose-600 font-bold">{h.back}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <button type="button" onClick={clearClassroomHistory} className="mt-1 text-[9px] bg-red-50 text-red-600 py-1 rounded font-bold hover:bg-red-100">통계 초기화</button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {seatingTab === "lunch" && (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div className="lg:col-span-2 space-y-3">
+          <div className="bg-white p-3 rounded-xl shadow-sm border-t-2 border-orange-400 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">
+            <h1 className="text-sm font-bold text-gray-800">🍲 급식 자리 배치</h1>
+            <div className="flex gap-1 w-full md:w-auto">
+              <input type="text" value={lunchDateInput} onChange={e => setLunchDateInput(e.target.value)} placeholder="저장 이름" className="px-1.5 py-1 text-[9px] rounded border outline-none w-28 focus:border-orange-400"/>
+              <button type="button" onClick={() => loadSpecificLunchSeating(lunchDateInput)} className="px-2 py-1 bg-slate-600 text-white rounded text-[9px] font-bold">불러오기</button>
+              <button type="button" onClick={generateLunchSeating} className="px-2 py-1 bg-orange-500 text-white rounded text-[9px] font-bold">무작위</button>
+              <button type="button" onClick={saveLunchSeating} className="px-2 py-1 bg-teal-600 text-white rounded text-[9px] font-bold">저장</button>
+            </div>
+          </div>
+          {[["M","👦 남학생","blue",currentLunchBoys,setCurrentLunchBoys,7],["F","👧 여학생","pink",currentLunchGirls,setCurrentLunchGirls,6]].map(([gender,label,color,list,setList,cols]) => (
+            <div key={gender} className={`bg-white p-3 rounded-xl shadow-sm border border-${color}-100`}>
+              <h2 className={`text-[10px] font-bold text-${color}-800 mb-2 text-center bg-${color}-50 py-1 rounded`}>{label}</h2>
+              <div className={`grid grid-cols-${cols} gap-1`}>
+                {list.map((student, index) => (
+                  <div key={`${gender}-${index}`} draggable
+                    onDragStart={e => { setDraggedLunchInfo({type:gender,index}); e.dataTransfer.setData("text/plain",""); }}
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={e => { e.preventDefault(); if (draggedLunchInfo && draggedLunchInfo.type===gender && draggedLunchInfo.index!==index) { const arr=[...list]; [arr[draggedLunchInfo.index],arr[index]]=[arr[index],arr[draggedLunchInfo.index]]; setList(arr); } }}
+                    className={`p-1 rounded flex items-center justify-center border text-[9px] font-bold cursor-grab hover:scale-105 ${!student?"bg-gray-50 border-dashed":`bg-${color}-50 border-${color}-200 text-${color}-800 h-6`}`}
+                  >{student?student.name:""}</div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col h-[420px]">
+          <h2 className="text-xs font-bold mb-2 text-orange-700">📅 저장된 기록</h2>
+          <div className="overflow-y-auto flex-1 custom-scrollbar space-y-1.5 border p-1 rounded bg-gray-50">
+            {Object.keys(lunchHistory||{}).length===0 ? <div className="text-gray-400 text-center py-4 text-[9px]">기록이 없습니다.</div> :
+              Object.keys(lunchHistory||{}).sort((a,b)=>b.localeCompare(a)).map(date => (
+                <div key={date} className="bg-white border p-1.5 rounded shadow-sm text-[10px] font-bold text-orange-700 flex justify-between items-center">
+                  <span>{date}</span>
+                  <div className="flex gap-1">
+                    <button type="button" onClick={() => loadSpecificLunchSeating(date)} className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded text-[8px] font-bold">불러오기</button>
+                    <button type="button" onClick={() => deleteSpecificLunchSeating(date)} className="bg-red-50 hover:bg-red-100 text-red-500 px-1.5 py-0.5 rounded"><Trash2 className="w-3 h-3"/></button>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+)}

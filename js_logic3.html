@@ -1,0 +1,286 @@
+// ── 독서 감상문
+const submitReadingReport = async (saveAsDraft = false) => {
+  const { title, author, publisher, scene, quote, summary, thoughts } = reportForm;
+  if (saveAsDraft) { if (!title.trim()) return showToast("임시저장을 위해 '책 제목'은 입력해주세요."); }
+  else {
+    if (!title.trim() || !author.trim() || !publisher.trim()) return showToast("제목, 지은이, 출판사를 모두 입력해주세요.");
+    const totalLen = (scene||"").length + (quote||"").length + (summary||"").length + (thoughts||"").length;
+    if (totalLen < readingCharLimit) return showToast(`본문은 ${readingCharLimit}자 이상이어야 합니다. (현재 ${totalLen}자) 🐢`);
+  }
+  const s = students.find(x => x.id === authStatus.user.id);
+  const reportId = editingReportId || Date.now();
+  const nR = { id: reportId, studentId: s.id, studentName: s.name, title: title.trim(), author: author.trim(), publisher: publisher.trim(), scene: scene.trim(), quote: quote.trim(), summary: summary.trim(), thoughts: thoughts.trim(), isAnonymous: isReportAnonymous, isDraft: saveAsDraft, date: new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }) };
+  const existing = editingReportId ? readingReports.find(r => r.id === editingReportId) : null;
+  if (existing) nR.comments = existing.comments || [];
+  setReadingReports(prev => { let u = [...(prev || [])]; if (editingReportId) u = u.map(r => r.id === editingReportId ? { ...r, ...nR } : r); else u = [nR, ...u]; return u; });
+  if (editingReportId) await updateDoc(doc(db, "readingReports", String(editingReportId)), nR);
+  else await setDoc(doc(db, "readingReports", String(nR.id)), nR);
+  if (!saveAsDraft && (!existing || existing.isDraft)) {
+    setBooksRead(prev => ({ ...prev, [s.id]: (prev[s.id] || 0) + 1 }));
+    try { await updateDoc(doc(db, "classData", "mainState"), { [`booksRead.${s.id}`]: increment(1) }); }
+    catch (e) { await setDoc(doc(db, "classData", "mainState"), { booksRead: { [s.id]: 1 } }, { merge: true }); }
+  }
+  if (saveAsDraft) { setEditingReportId(reportId); showToast("임시저장되었습니다. 💾"); }
+  else { setReportForm({ title:"", author:"", publisher:"", scene:"", quote:"", summary:"", thoughts:"" }); setEditingReportId(null); setIsReportAnonymous(false); showToast(editingReportId ? "수정 완료! 🐢" : "감상문 등록 + 1권 누적! 🐢"); if (authStatus.type === "student") setStudentReadingSubTab("board"); }
+};
+
+const startEditingReport = (report) => {
+  setReportForm({ title: report.title, author: report.author, publisher: report.publisher, scene: report.scene, quote: report.quote, summary: report.summary, thoughts: report.thoughts });
+  setIsReportAnonymous(report.isAnonymous || false); setEditingReportId(report.id);
+  if (authStatus.type === "student") { setStudentReadingSubTab("write"); setTimeout(() => window.scrollTo({ top: 0, behavior:"smooth" }), 100); }
+};
+
+const cancelEditingReport = () => { setEditingReportId(null); setReportForm({ title:"", author:"", publisher:"", scene:"", quote:"", summary:"", thoughts:"" }); setIsReportAnonymous(false); };
+
+const deleteReadingReport = (id) => {
+  const idStr = String(id); const report = readingReports.find(r => String(r.id) === idStr); if (!report) return;
+  setConfirmModal({ title: "독서 감상문 삭제", message: report.isDraft ? "임시저장된 감상문을 삭제하시겠습니까?" : "삭제 시 독서 마라톤 1권도 함께 차감됩니다.",
+    onConfirm: async () => {
+      setReadingReports(prev => (prev || []).filter(r => String(r.id) !== idStr));
+      setEditingReportId(prev => { if (String(prev) === idStr) { setReportForm({ title:"", author:"", publisher:"", scene:"", quote:"", summary:"", thoughts:"" }); setIsReportAnonymous(false); return null; } return prev; });
+      await deleteDoc(doc(db, "readingReports", idStr));
+      if (!report.isDraft) { setBooksRead(prev => ({ ...prev, [report.studentId]: Math.max(0, (prev[report.studentId] || 0) - 1) })); await updateDoc(doc(db, "classData", "mainState"), { [`booksRead.${report.studentId}`]: increment(-1) }).catch(() => {}); }
+      setConfirmModal(null); showToast(!report.isDraft ? "삭제 및 1권 차감 완료." : "삭제되었습니다.");
+    }
+  });
+};
+
+const submitReportComment = async (reportId) => {
+  const text = reportCommentInputs[reportId]?.trim(); if (!text) return;
+  let authorName = "선생님", authorId = "teacher";
+  if (authStatus.type === "student") { const m = students.find(s => s.id === authStatus.user.id); authorName = m.name; authorId = m.id; }
+  const newComment = { id: Date.now(), studentId: authorId, studentName: authorName, text, date: new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }) };
+  const target = readingReports.find(r => String(r.id) === String(reportId)); if (!target) return;
+  const updatedComments = [...(target.comments || []), newComment];
+  setReadingReports(prev => (prev || []).map(r => String(r.id) === String(reportId) ? { ...r, comments: updatedComments } : r));
+  setReportCommentInputs({ ...reportCommentInputs, [reportId]: "" });
+  await updateDoc(doc(db, "readingReports", String(reportId)), { comments: updatedComments });
+};
+
+const deleteReportComment = (reportId, commentId) => {
+  setConfirmModal({ title: "댓글 삭제", message: "이 댓글을 삭제하시겠습니까?",
+    onConfirm: async () => {
+      const target = readingReports.find(r => String(r.id) === String(reportId)); if (!target) return;
+      const updated = (target.comments || []).filter(c => String(c.id) !== String(commentId));
+      setReadingReports(prev => (prev || []).map(r => String(r.id) === String(reportId) ? { ...r, comments: updated } : r));
+      await updateDoc(doc(db, "readingReports", String(reportId)), { comments: updated });
+      setConfirmModal(null); showToast("삭제되었습니다.");
+    }
+  });
+};
+
+// ── 건의 게시판
+const submitSuggestion = async () => {
+  if (!suggestionTitle.trim() || !suggestionInput.trim()) return showToast("제목과 내용을 모두 입력해주세요.");
+  let authorId, authorName, anon, isAnnounce;
+  if (authStatus.type === "teacher") { authorId = "teacher"; authorName = "선생님"; anon = false; isAnnounce = isAnnouncement; }
+  else { const m = students.find(s => s.id === authStatus.user.id); authorId = m.id; authorName = m.name; anon = isAnonymous; isAnnounce = false; }
+  const newSug = { id: Date.now(), studentId: authorId, studentName: authorName, title: suggestionTitle.trim(), text: suggestionInput.trim(), isAnonymous: anon, isAnnouncement: isAnnounce, comments: [], date: new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }) };
+  setSuggestions(prev => [newSug, ...(prev || [])]);
+  setSuggestionTitle(""); setSuggestionInput(""); setIsAnonymous(false); setIsAnnouncement(false);
+  showToast(isAnnounce ? "공지사항이 등록되었습니다." : (anon ? "비공개 의견이 전달되었습니다." : "의견이 등록되었습니다."));
+  await setDoc(doc(db, "suggestions", String(newSug.id)), newSug);
+};
+
+const deleteSuggestion = (id) => {
+  setConfirmModal({ title: "게시글 삭제", message: "이 글을 완전히 삭제하시겠습니까?",
+    onConfirm: async () => {
+      setSuggestions(prev => (prev || []).filter(s => String(s.id) !== String(id)));
+      await deleteDoc(doc(db, "suggestions", String(id))); setConfirmModal(null); showToast("삭제되었습니다.");
+      if (selectedSuggestionId === id) setSelectedSuggestionId(null);
+    }
+  });
+};
+
+const submitComment = async (sugId) => {
+  const text = commentInputs[sugId]?.trim(); if (!text) return;
+  let authorName = "선생님", authorId = "teacher";
+  if (authStatus.type === "student") { const m = students.find(s => s.id === authStatus.user.id); authorName = m.name; authorId = m.id; }
+  const newComment = { id: Date.now(), studentId: authorId, studentName: authorName, text, date: new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }), replyTo: replyingTo?.sugId === sugId ? replyingTo.commentId : null };
+  const target = suggestions.find(s => String(s.id) === String(sugId)); if (!target) return;
+  const updated = [...(target.comments || []), newComment];
+  setSuggestions(prev => (prev || []).map(s => String(s.id) === String(sugId) ? { ...s, comments: updated } : s));
+  setCommentInputs({ ...commentInputs, [sugId]: "" }); setReplyingTo(null);
+  await updateDoc(doc(db, "suggestions", String(sugId)), { comments: updated });
+};
+
+const deleteComment = (sugId, commentId) => {
+  setConfirmModal({ title: "댓글 삭제", message: "이 댓글을 삭제하시겠습니까?",
+    onConfirm: async () => {
+      const target = suggestions.find(s => String(s.id) === String(sugId)); if (!target) return;
+      const updated = (target.comments || []).filter(c => String(c.id) !== String(commentId) && String(c.replyTo) !== String(commentId));
+      setSuggestions(prev => (prev || []).map(s => String(s.id) === String(sugId) ? { ...s, comments: updated } : s));
+      await updateDoc(doc(db, "suggestions", String(sugId)), { comments: updated });
+      if (replyingTo?.commentId === commentId) setReplyingTo(null); setConfirmModal(null); showToast("삭제되었습니다.");
+    }
+  });
+};
+
+// ── 코인 / 상점
+const requestCoinItem = async (item, myInfo) => {
+  const myData = getStudentTokenData(authStatus.user.id);
+  if (myData.silverTokens < item.price) return showToast("실버 코인이 부족합니다! 😢");
+  setConfirmModal({ title: "아이템 교환 요청", message: `'${item.name}' 아이템을 ${item.price}실버로 교환 요청하시겠습니까?`,
+    onConfirm: async () => {
+      const newReq = { id: Date.now(), studentId: authStatus.user.id, studentName: myInfo.name, itemId: item.id, itemName: item.name, price: item.price, status:"pending", requestDate: new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }), processDate: null };
+      setCoinRequests(prev => [newReq, ...prev]);
+      await setDoc(doc(db, "coinRequests", String(newReq.id)), newReq);
+      setConfirmModal(null); showToast("선생님께 교환을 요청했습니다! 🚀");
+    }
+  });
+};
+
+const approveCoinRequest = async (req) => {
+  if (req.status !== "pending") return;
+  const newSpent = ((spentTokens || {})[req.studentId] || 0) + req.price;
+  const processDate = new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" });
+  setCoinRequests(prev => prev.map(r => r.id === req.id ? { ...r, status:"approved", processDate } : r));
+  setSpentTokens(prev => ({ ...prev, [req.studentId]: newSpent }));
+  try { await updateDoc(doc(db, "coinRequests", String(req.id)), { status:"approved", processDate }); await updateDoc(doc(db, "classData", "mainState"), { [`spentTokens.${req.studentId}`]: increment(req.price) }); showToast(`${req.studentName}의 요청을 승인했습니다.`); }
+  catch (e) { showToast("승인 처리 중 오류 발생"); }
+};
+
+const rejectCoinRequest = async (req) => {
+  if (req.status !== "pending") return;
+  const processDate = new Date().toLocaleString("ko-KR", { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" });
+  setCoinRequests(prev => prev.map(r => r.id === req.id ? { ...r, status:"rejected", processDate } : r));
+  await updateDoc(doc(db, "coinRequests", String(req.id)), { status:"rejected", processDate }); showToast("요청을 반려했습니다.");
+};
+
+const addShopItem = () => {
+  const nameInput = document.getElementById("newItemName"); const priceInput = document.getElementById("newItemPrice");
+  const name = nameInput.value.trim(); const price = parseInt(priceInput.value);
+  if (!name || isNaN(price) || price <= 0) return showToast("이름과 올바른 가격을 입력하세요.");
+  const newItems = [...shopItems, { id: Date.now(), name, price }]; setShopItems(newItems); saveToDB({ shopItems: newItems });
+  nameInput.value = ""; priceInput.value = ""; showToast("아이템이 추가되었습니다.");
+};
+
+const removeShopItem = (id) => {
+  setConfirmModal({ title: "아이템 삭제", message: "이 아이템을 삭제하시겠습니까?",
+    onConfirm: () => { const newItems = shopItems.filter(item => item.id !== id); setShopItems(newItems); saveToDB({ shopItems: newItems }); setConfirmModal(null); showToast("삭제되었습니다."); }
+  });
+};
+
+// ── 설정
+const handleAddCustomLink = () => {
+  if (!newLinkTitle.trim() || !newLinkUrl.trim()) return showToast("메뉴 이름과 URL을 모두 입력해주세요.");
+  let url = newLinkUrl.trim();
+  if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
+  const updated = [...customLinks, { id: Date.now(), title: newLinkTitle.trim(), url }];
+  setCustomLinks(updated); saveToDB({ customLinks: updated }); setNewLinkTitle(""); setNewLinkUrl(""); showToast("새로운 메뉴가 추가되었습니다.");
+};
+const handleDeleteCustomLink = (id) => {
+  setConfirmModal({ title: "메뉴 삭제", message: "이 메뉴를 삭제하시겠습니까?",
+    onConfirm: () => { const updated = customLinks.filter(l => l.id !== id); setCustomLinks(updated); saveToDB({ customLinks: updated }); setConfirmModal(null); showToast("삭제되었습니다."); }
+  });
+};
+
+const updateOverviewConfig = (key, field, val) => { const c = { ...overviewConfig, [key]: { ...overviewConfig[key], [field]: val } }; setOverviewConfig(c); saveToDB({ overviewConfig: c }); };
+const addRankingConfig = () => { const c = [...rankingConfigs, { id: Date.now(), title: "새 랭킹", type:"cumulative", keyword:"" }]; setRankingConfigs(c); saveToDB({ rankingConfigs: c }); };
+const updateRankingConfig = (id, field, val) => { const c = rankingConfigs.map(r => r.id === id ? { ...r, [field]: val } : r); setRankingConfigs(c); saveToDB({ rankingConfigs: c }); };
+const removeRankingConfig = (id) => { const c = rankingConfigs.filter(r => r.id !== id); setRankingConfigs(c); saveToDB({ rankingConfigs: c }); };
+
+const handleEditStudent = (index, field, value) => setEditingStudents(prev => { const n = [...prev]; n[index] = { ...n[index], [field]: value }; return n; });
+const handleRemoveStudent = (index) => setConfirmModal({ title:"학생 삭제", message:"삭제하시겠습니까?", onConfirm: () => { setEditingStudents(prev => prev.filter((_, i) => i !== index)); setConfirmModal(null); } });
+const handleAddStudent = () => { const maxId = editingStudents.length > 0 ? Math.max(...editingStudents.map(s => parseInt(s.id) || 0)) : 0; setEditingStudents([...editingStudents, { id: maxId+1, name:"", role:"예비 도우미", password: Math.floor(1000+Math.random()*9000).toString(), isLocked:false, gender:"M" }]); showToast("전입생이 추가되었습니다."); };
+const saveStudentSettings = () => { setStudents(editingStudents); saveToDB({ students: editingStudents }); showToast("명단/역할 저장 완료!"); };
+const saveRolePool = () => { const pool = localRolePool.split("\n").map(r => r.trim()).filter(r => r !== ""); setRolePool(pool); saveToDB({ rolePool: pool }); showToast("목록 업데이트 완료."); };
+
+const handleRoleSettingChange = (role, type, value) => { const val = parseFloat(value) || 0; setRoleSettings(prev => ({ ...prev, [role]: { ...(prev[role] || { plus:1, minus:-1 }), [type]: val } })); };
+const saveRoleSettings = () => { saveToDB({ roleSettings }); showToast("역할별 배점이 저장되었습니다."); };
+
+const handleRewardChange = (type, tier, value) => {
+  if (type === "silver") { const r = { ...silverRewards, [tier]: value }; setSilverRewards(r); saveToDB({ silverRewards: r }); }
+  else { const r = { ...goldRewards, [tier]: value }; setGoldRewards(r); saveToDB({ goldRewards: r }); }
+};
+
+const changeTeacherPassword = (newPw) => { if (!newPw.trim()) return; setTeacherPassword(newPw); saveToDB({ teacherPassword: newPw }); showToast("비밀번호 변경 완료."); };
+
+const logout = () => { setAuthStatus({ type:null, user:null }); setPasswordInput(""); setError(""); setStudentTab("overview"); setTeacherTab("overview"); setReportForm({ title:"", author:"", publisher:"", scene:"", quote:"", summary:"", thoughts:"" }); setEditingReportId(null); setIsReportAnonymous(false); };
+
+const handleDragStartStudent = (e, index) => e.dataTransfer.setData("sourceIndex", index);
+const handleDragStartRolePool = (e, roleName) => e.dataTransfer.setData("sourceRoleName", roleName);
+const handleDropStudent = (e, targetIndex) => {
+  e.preventDefault(); const srcIdx = e.dataTransfer.getData("sourceIndex"); const srcRole = e.dataTransfer.getData("sourceRoleName");
+  if (srcIdx !== "") { const i = parseInt(srcIdx, 10); if (i === targetIndex) return; const n = [...editingStudents]; [n[i].role, n[targetIndex].role] = [n[targetIndex].role, n[i].role]; setEditingStudents(n); showToast("🔄 역할 교환됨 (저장 필수)."); }
+  else if (srcRole) { const n = [...editingStudents]; n[targetIndex].role = srcRole; setEditingStudents(n); showToast("✨ 역할 변경됨 (저장 필수)."); }
+};
+
+const requestShuffleRoles = () => setConfirmModal({ title:"역할 랜덤 배정", message:"학생들의 역할이 무작위로 섞입니다.", onConfirm: executeShuffleRoles });
+const executeShuffleRoles = () => {
+  const locked = editingStudents.filter(s => s.isLocked); const unlocked = editingStudents.filter(s => !s.isLocked);
+  const lockedRoles = locked.map(s => s.role); const curUnlockedRoles = unlocked.map(s => s.role);
+  let available = [...rolePool]; lockedRoles.forEach(lr => { const i = available.indexOf(lr); if (i !== -1) available.splice(i, 1); });
+  while (available.length < unlocked.length) available.push("예비 도우미");
+  let toShuffle = available.slice(0, unlocked.length); let newRoles = []; let valid = false; let attempts = 0;
+  while (!valid && attempts < 1000) { newRoles = [...toShuffle]; for (let i = newRoles.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [newRoles[i],newRoles[j]]=[newRoles[j],newRoles[i]]; } valid = true; for (let i = 0; i < unlocked.length; i++) { if (newRoles[i] === curUnlockedRoles[i]) { valid = false; break; } } attempts++; }
+  let uIdx = 0; const newStudents = editingStudents.map(s => s.isLocked ? s : { ...s, role: newRoles[uIdx++] });
+  setEditingStudents(newStudents); setConfirmModal(null); showToast("역할 배정 완료! (저장 버튼 누르면 확정)");
+};
+
+const generatePasswords = () => setConfirmModal({ title:"비밀번호 생성", message:"기존 비번이 지워지고 새로 생성됩니다.",
+  onConfirm: () => { setEditingStudents(editingStudents.map(s => ({ ...s, password: Math.floor(1000+Math.random()*9000).toString() }))); setConfirmModal(null); showToast("비번 생성 완료! ('저장'을 눌러야 확정됩니다)"); }
+});
+
+const copyToClipboard = () => {
+  const text = "번호\t이름\t1인1역\t접속비밀번호\n" + students.map(s => `${s.id}번\t${s.name}\t${s.role}\t${s.password}`).join("\n");
+  const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); showToast("✅ 복사 완료!"); } catch { showToast("복사 실패"); } document.body.removeChild(ta);
+};
+
+const exportScoresCSV = () => {
+  const headers = ["번호","이름","기준일 점수","주간 점수","월간 점수","누적 점수","총 실버","사용 실버","보유 실버","읽은 책(권)"];
+  const rows = students.map(s => {
+    const { daily, weekly, monthly, cumulative } = getDetailedScoresByDate(s.id, scoreBoardDate);
+    const earned = Math.floor(cumulative/25); const spent = (spentTokens[s.id]||0); const books = (booksRead[s.id]||0);
+    return [`${s.id}번`,s.name||"",`${daily}점`,`${weekly}점`,`${monthly}점`,`${cumulative}점`,`${earned}개`,`${spent}개`,`${earned-spent}개`,`${books}권`];
+  });
+  const csv = "data:text/csv;charset=utf-8,﻿" + [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+  const link = document.createElement("a"); link.setAttribute("href", encodeURI(csv)); link.setAttribute("download", `학생점수현황_${scoreBoardDate}.csv`); document.body.appendChild(link); link.click(); document.body.removeChild(link);
+};
+
+const handleRenameFromPalette = (oldRole) => {
+  const newRole = window.prompt(`'${oldRole}'의 새로운 역할을 입력하세요:`, oldRole);
+  if (!newRole || newRole.trim() === "" || newRole === oldRole) return;
+  const name = newRole.trim();
+  const updateHistory = window.confirm(`과거 통계 기록도 '${name}'으로 덮어쓰시겠습니까?\n[확인] 덮어쓰기(오타 수정) / [취소] 보존(새 역할 교체)`);
+  const updatedStudents = editingStudents.map(s => s.role === oldRole ? { ...s, role: name } : s);
+  setEditingStudents(updatedStudents); setStudents(updatedStudents);
+  const updatedPool = rolePool.map(r => r === oldRole ? name : r); setRolePool(updatedPool); setLocalRolePool(updatedPool.join("\n"));
+  let updatedRecords = records;
+  if (updateHistory) {
+    updatedRecords = JSON.parse(JSON.stringify(records || {}));
+    Object.keys(updatedRecords).forEach(date => Object.keys(updatedRecords[date]).forEach(cId => Object.keys(updatedRecords[date][cId]).forEach(tId => { const v = updatedRecords[date][cId][tId]; if (v === oldRole) updatedRecords[date][cId][tId] = name; else if (v === "[-] "+oldRole) updatedRecords[date][cId][tId] = "[-] "+name; })));
+    setRecords(updatedRecords);
+  }
+  saveToDB({ students: updatedStudents, rolePool: updatedPool, records: updatedRecords }); showToast(`'${oldRole}' → '${name}' 교체 완료.`);
+};
+
+const executeRoleRename = () => {
+  if (!renameOldRole || !renameNewRole.trim()) return showToast("변경할 역할을 입력하세요.");
+  const oldName = renameOldRole, newName = renameNewRole.trim();
+  setConfirmModal({ title:"학생 역할 일괄 교체", message:`'${oldName}' → '${newName}'\n${renameUpdateHistory ? "⚠️ 과거 기록도 덮어씁니다." : "✅ 과거 기록은 보존됩니다."}`,
+    onConfirm: () => {
+      const updatedStudents = editingStudents.map(s => s.role === oldName ? { ...s, role: newName } : s); setEditingStudents(updatedStudents); setStudents(updatedStudents);
+      const updatedPool = rolePool.map(r => r === oldName ? newName : r); setRolePool(updatedPool); setLocalRolePool(updatedPool.join("\n"));
+      let updatedRecords = records;
+      if (renameUpdateHistory) {
+        updatedRecords = JSON.parse(JSON.stringify(records || {}));
+        Object.keys(updatedRecords).forEach(date => Object.keys(updatedRecords[date]).forEach(cId => Object.keys(updatedRecords[date][cId]).forEach(tId => { const v = updatedRecords[date][cId][tId]; if (v === oldName) updatedRecords[date][cId][tId] = newName; else if (v === "[-] "+oldName) updatedRecords[date][cId][tId] = "[-] "+newName; })));
+        setRecords(updatedRecords);
+      }
+      saveToDB({ students: updatedStudents, rolePool: updatedPool, records: updatedRecords }); setRenameOldRole(""); setRenameNewRole(""); setConfirmModal(null); showToast("성공적으로 교체되었습니다.");
+    }
+  });
+};
+
+const resetAllRecords = () => {
+  setConfirmModal({ title:"전체 초기화", message:"⚠️ 모든 기록이 초기화됩니다. 계속하시겠습니까?",
+    onConfirm: async () => {
+      const init = Array.from({ length: 25 }, (_, i) => ({ id:i+1, name:realNames[i]||`학생${i+1}`, role:defaultRoles[i]||"역할 없음", password:"", isLocked:false, gender:genderMap[realNames[i]]||"M" }));
+      setStudents(init); setEditingStudents(init); setRecords({}); setSpentTokens({}); setSpentClassGoldTokens(0); setBooksRead({}); setSavedClassroomSeating({}); setClassroomHistory({}); setLunchHistory({}); setSuggestions([]); setReadingReports([]); setCoinRequests([]);
+      await saveToDB({ records:{}, spentTokens:{}, spentClassGoldTokens:0, students:init, booksRead:{}, classroomHistory:{} });
+      setConfirmModal(null); showToast("전체 데이터 초기화 완료.");
+    }
+  });
+};

@@ -1,0 +1,16 @@
+{teacherTab === "overview" && (
+  <div className="space-y-4 animate-in fade-in duration-300 max-w-5xl mx-auto">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {overviewConfig.marathon?.visible && <div className={overviewConfig.marathon.width==="half"?"lg:col-span-1":"lg:col-span-2"}>{renderTurtleMarathonDisplay()}</div>}
+      {overviewConfig.statusBoard?.visible && <div className={overviewConfig.statusBoard.width==="half"?"lg:col-span-1":"lg:col-span-2"}>{renderStatusDashboard()}</div>}
+      {overviewConfig.readingStatus?.visible && <div className={overviewConfig.readingStatus.width==="half"?"lg:col-span-1":"lg:col-span-2"}>{renderStudentReadingStatus()}</div>}
+      {overviewConfig.teacherMemo?.visible && <div className={overviewConfig.teacherMemo.width==="half"?"lg:col-span-1":"lg:col-span-2"}>{renderTeacherMemo()}</div>}
+      {overviewConfig.ranking?.visible && (
+        <div className={overviewConfig.ranking.width==="half"?"lg:col-span-1":"lg:col-span-2"}>
+          <h2 className="text-sm font-black text-gray-800 mb-2">🏆 선생님 요약 대시보드 (랭킹)</h2>
+          {renderRankingOverview()}
+        </div>
+      )}
+    </div>
+  </div>
+)}

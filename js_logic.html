@@ -1,0 +1,165 @@
+// ── 유틸리티
+const robustShuffle = (array) => {
+  let a = [...array];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+const linkify = (text) => {
+  if (!text) return "";
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  return text.split(urlRegex).map((part, i) =>
+    part.match(urlRegex)
+      ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:text-blue-700 underline break-all" onClick={e => e.stopPropagation()}>{part}</a>
+      : part
+  );
+};
+
+// ── 점수 계산
+const getPoints = (val) => {
+  if (val === true) return 1;
+  if (typeof val === "string" && val.trim() !== "" && val !== "false") {
+    if (val.startsWith("[v] ")) return parseInt(val.substring(4).split("_")[0], 10) || 0;
+    if (val.startsWith("[-] ")) {
+      const rName = val.substring(4);
+      const minusVal = roleSettings[rName]?.minus;
+      return minusVal !== undefined ? Number(minusVal) : -1;
+    }
+    if (val.startsWith("[거북이] ")) return parseInt(val.replace("[거북이] ", "")) || 0;
+    const plusVal = roleSettings[val]?.plus;
+    return plusVal !== undefined ? Number(plusVal) : 1;
+  }
+  if (typeof val === "number") return val;
+  return 0;
+};
+
+const getCumulativeScore = (studentId) => {
+  let score = 0;
+  Object.values(records || {}).forEach(dR => {
+    if (!dR || typeof dR !== "object") return;
+    Object.values(dR).forEach(t => { if (t) score += getPoints(t[studentId]); });
+  });
+  score += (booksRead || {})[studentId] || 0;
+  return score;
+};
+
+const getStudentTokenData = (studentId) => {
+  const score = getCumulativeScore(studentId);
+  const earnedSilverTokens = Math.floor(score / 25);
+  const silverTokens = earnedSilverTokens - ((spentTokens || {})[studentId] || 0);
+  return {
+    score, earnedSilverTokens, silverTokens,
+    progressToNextSilver: score % 25,
+    nextRewardTier: Math.min(Math.ceil((earnedSilverTokens + 1) / 10) * 10 || 10, 100),
+  };
+};
+
+const getClassTokenData = () => {
+  let totalEarned = 0;
+  (students || []).forEach(s => { totalEarned += Math.floor(getCumulativeScore(s.id) / 25); });
+  const earnedGold = Math.floor(totalEarned / 25);
+  return {
+    totalSilverTokens: totalEarned, earnedGoldTokens: earnedGold,
+    availableGoldTokens: earnedGold - spentClassGoldTokens,
+    progressToNextGold: totalEarned % 25,
+    nextRewardTier: Math.min(Math.ceil((earnedGold + 1) / 10) * 10 || 10, 100),
+  };
+};
+
+const getTotalBooksRead = () => Object.values(booksRead || {}).reduce((a, c) => a + c, 0);
+
+const getDetailedScoresByDate = (targetId, baseDateStr) => {
+  const baseDate = new Date(baseDateStr); baseDate.setHours(0,0,0,0);
+  const diffToMon = baseDate.getDay() === 0 ? -6 : 1 - baseDate.getDay();
+  const startOfWeek = new Date(baseDate); startOfWeek.setDate(baseDate.getDate() + diffToMon); startOfWeek.setHours(0,0,0,0);
+  const endOfWeek = new Date(startOfWeek); endOfWeek.setDate(startOfWeek.getDate() + 6); endOfWeek.setHours(23,59,59,999);
+  const targetMonth = baseDate.getMonth(), targetYear = baseDate.getFullYear();
+  let daily = 0, weekly = 0, monthly = 0, cumulative = 0;
+  Object.entries(records || {}).forEach(([dateStr, dayRecord]) => {
+    if (!dayRecord || typeof dayRecord !== "object") return;
+    const parts = dateStr.split("-"); if (parts.length !== 3) return;
+    const rDate = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2])); rDate.setHours(0,0,0,0);
+    let pts = 0;
+    Object.values(dayRecord).forEach(targets => {
+      if (!targets || typeof targets !== "object") return;
+      pts += getPoints(targets[targetId]);
+    });
+    if (pts !== 0) {
+      cumulative += pts;
+      if (dateStr === baseDateStr) daily += pts;
+      if (rDate >= startOfWeek && rDate <= endOfWeek) weekly += pts;
+      if (rDate.getMonth() === targetMonth && rDate.getFullYear() === targetYear) monthly += pts;
+    }
+  });
+  cumulative += (booksRead || {})[targetId] || 0;
+  return { daily, weekly, monthly, cumulative };
+};
+
+const getDailyDetails = (dateString, targetId) => {
+  const dayRecords = (records || {})[dateString] || {};
+  let dailyScore = 0, checkedBy = [];
+  Object.entries(dayRecords).forEach(([checkerId, targets]) => {
+    if (!targets || typeof targets !== "object") return;
+    const val = targets[targetId]; let pts = getPoints(val); let roleStr = "";
+    const isTeacherKey = ["teacher_racing","teacher_speaking","teacher_listening","teacher_communication"].includes(checkerId);
+    if (isTeacherKey) roleStr = `선생님 권한(${pts > 0 ? "+" : ""}${pts})`;
+    else if (typeof val === "string" && val !== "false" && val !== "") {
+      if (val.startsWith("[v] ")) roleStr = `${val.substring(4).split("_").slice(1).join("_")}(${pts > 0 ? "+" : ""}${pts})`;
+      else if (val.startsWith("[-] ")) roleStr = val.substring(4) + `(${pts})`;
+      else if (val.startsWith("[거북이] ")) roleStr = `거북이 지킴이(${pts > 0 ? "+" : ""}${pts})`;
+      else roleStr = val + `(+${pts})`;
+    } else if (pts !== 0) roleStr = "이전 역할(기록됨)";
+    if (pts !== 0 && roleStr) { dailyScore += pts; checkedBy.push(roleStr); }
+  });
+  return { dailyScore, checkedBy };
+};
+
+const getCheckerBreakdown = (targetId) => {
+  const breakdown = {}; students.forEach(s => { breakdown[s.role || "역할 없음"] = 0; }); breakdown["선생님 권한 부여"] = 0;
+  Object.values(records || {}).forEach(dayRecord => {
+    if (!dayRecord || typeof dayRecord !== "object") return;
+    Object.entries(dayRecord).forEach(([checkerId, targets]) => {
+      if (!targets || typeof targets !== "object") return;
+      const val = targets[targetId]; let p = getPoints(val); let rName = null;
+      const isTeacherKey = ["teacher_racing","teacher_speaking","teacher_listening","teacher_communication"].includes(checkerId);
+      if (isTeacherKey) rName = "선생님 권한 부여";
+      else if (typeof val === "string" && val !== "false" && val !== "") {
+        if (val.startsWith("[v] ")) rName = val.substring(4).split("_").slice(1).join("_");
+        else if (val.startsWith("[-] ")) rName = val.substring(4);
+        else if (val.startsWith("[거북이] ")) rName = "거북이 독서 지킴이";
+        else rName = val;
+      } else if (p !== 0) { const c = students.find(s => s.id === parseInt(checkerId)); rName = c ? c.role : "이전 역할(기록됨)"; }
+      if (p !== 0 && rName) { breakdown[rName] = (breakdown[rName] || 0) + p; }
+    });
+  });
+  const books = (booksRead || {})[targetId] || 0;
+  if (books > 0) breakdown["거북이 독서 지킴이 (독서)"] = books;
+  return breakdown;
+};
+
+const getTeacherRoleStatsArray = () => {
+  const stats = {}; rolePool.forEach(r => stats[r] = { role: r, pts: 0, receivers: {} });
+  stats["선생님 권한 부여"] = { role: "선생님 권한 부여", pts: 0, receivers: {} };
+  Object.values(records || {}).forEach(dR => {
+    if (!dR || typeof dR !== "object") return;
+    Object.entries(dR).forEach(([cId, tgts]) => {
+      if (!tgts || typeof tgts !== "object") return;
+      Object.entries(tgts).forEach(([tId, val]) => {
+        let p = getPoints(val), rName = "이전 역할(기록됨)";
+        const isTeacherKey = ["teacher_racing","teacher_speaking","teacher_listening","teacher_communication"].includes(cId);
+        if (isTeacherKey) rName = "선생님 권한 부여";
+        else if (typeof val === "string" && val !== "false" && val !== "") {
+          if (val.startsWith("[v] ")) rName = val.substring(4).split("_").slice(1).join("_");
+          else if (val.startsWith("[-] ")) rName = val.substring(4);
+          else if (val.startsWith("[거북이] ")) rName = "거북이 독서 지킴이";
+          else rName = val;
+        } else { const c = students.find(s => s.id === parseInt(cId)); if (c) rName = c.role; }
+        if (p !== 0) { if (!stats[rName]) stats[rName] = { role: rName, pts: 0, receivers: {} }; stats[rName].pts += Math.abs(p); stats[rName].receivers[tId] = (stats[rName].receivers[tId] || 0) + p; }
+      });
+    });
+  });
+  return Object.values(stats).sort((a, b) => b.pts - a.pts);
+};

@@ -1,0 +1,70 @@
+{teacherTab === "token_dashboard" && (
+  <div className="space-y-4 animate-in fade-in duration-300 max-w-6xl mx-auto">
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="p-3 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center bg-blue-50/30 gap-2">
+        <h2 className="text-sm font-black text-blue-800 flex items-center gap-1.5"><Target className="w-4 h-4"/> 점수 부여/관리</h2>
+        <div className="flex items-center gap-1.5 bg-white p-1 rounded-lg border border-blue-200">
+          <button type="button" onClick={() => { const d=new Date(scoreBoardDate); d.setDate(d.getDate()-1); setScoreBoardDate(getLocalDateString(d)); }} className="p-1 hover:bg-blue-50 rounded"><ChevronLeft className="w-3 h-3 text-blue-600"/></button>
+          <input type="date" value={scoreBoardDate} onChange={e => setScoreBoardDate(e.target.value)} className="font-bold text-[10px] text-blue-800 outline-none"/>
+          <button type="button" onClick={() => { const d=new Date(scoreBoardDate); d.setDate(d.getDate()+1); setScoreBoardDate(getLocalDateString(d)); }} className="p-1 hover:bg-blue-50 rounded"><ChevronRight className="w-3 h-3 text-blue-600"/></button>
+        </div>
+        <button type="button" onClick={exportScoresCSV} className="bg-green-600 text-white px-2.5 py-1 rounded text-[9px] font-bold"><Download className="w-2.5 h-2.5 inline"/> 엑셀</button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse min-w-[1000px]">
+          <thead><tr className="bg-gray-50 text-gray-600 text-[9px] border-b">
+            <th className="p-1.5 text-center w-8">번호</th><th className="p-1.5 text-center w-14">이름</th>
+            <th className="p-1 text-center bg-blue-50 text-blue-800 border-l border-r">상점(일)</th>
+            <th className="p-1 text-center bg-emerald-50 text-emerald-800 border-r">독서(누적)</th>
+            <th className="p-1 text-center bg-orange-50 text-orange-800 border-r">말차례·경청(일)</th>
+            <th className="p-1 text-center bg-blue-50/50 text-blue-800">상점 누적</th>
+            <th className="p-1 text-center bg-slate-100">보유 실버</th>
+            <th className="p-1 text-center">상세</th>
+          </tr></thead>
+          <tbody>
+            {students.map(student => {
+              const { cumulative } = getDetailedScoresByDate(student.id, scoreBoardDate);
+              const { silverTokens } = getStudentTokenData(student.id);
+              const tRacing = (records||{})[scoreBoardDate]?.teacher_racing?.[student.id] || 0;
+              const tComm = ((records||{})[scoreBoardDate]?.teacher_communication?.[student.id]||0) + ((records||{})[scoreBoardDate]?.teacher_speaking?.[student.id]||0) + ((records||{})[scoreBoardDate]?.teacher_listening?.[student.id]||0);
+              const tReading = (booksRead||{})[student.id] || 0;
+              return (
+                <tr key={student.id} className="border-b text-[10px] hover:bg-gray-50">
+                  <td className="p-1.5 text-center font-bold text-gray-500">{student.id}</td>
+                  <td className="p-1.5 text-center font-black text-gray-800">{student.name}</td>
+                  <td className="p-1 text-center border-l border-r bg-blue-50/20">
+                    <div className="flex justify-center items-center gap-1">
+                      <button type="button" onClick={() => adjustTeacherScore(student.id,-1,scoreBoardDate,"teacher_racing")} className="w-4 h-4 bg-red-50 text-red-600 rounded flex items-center justify-center font-bold">-</button>
+                      <span className="w-3 text-[9px] font-black text-blue-700 text-center">{tRacing>0?`+${tRacing}`:tRacing}</span>
+                      <button type="button" onClick={() => adjustTeacherScore(student.id,+1,scoreBoardDate,"teacher_racing")} className="w-4 h-4 bg-blue-50 text-blue-600 rounded flex items-center justify-center font-bold">+</button>
+                    </div>
+                  </td>
+                  <td className="p-1 text-center border-r bg-emerald-50/20">
+                    <div className="flex justify-center items-center gap-1">
+                      <button type="button" onClick={() => adjustTeacherReading(student.id,-1)} className="w-4 h-4 bg-orange-50 text-orange-600 rounded flex items-center justify-center font-bold">-</button>
+                      <span className="w-3 text-[9px] font-black text-emerald-700 text-center">{tReading}</span>
+                      <button type="button" onClick={() => adjustTeacherReading(student.id,+1)} className="w-4 h-4 bg-emerald-50 text-emerald-600 rounded flex items-center justify-center font-bold">+</button>
+                    </div>
+                  </td>
+                  <td className="p-1 text-center border-r bg-orange-50/20">
+                    <div className="flex justify-center items-center gap-1">
+                      <button type="button" onClick={() => adjustTeacherScore(student.id,-1,scoreBoardDate,"teacher_communication")} className="w-4 h-4 bg-red-50 text-red-600 rounded flex items-center justify-center font-bold">-</button>
+                      <span className="w-3 text-[9px] font-black text-orange-700 text-center">{tComm>0?`+${tComm}`:tComm}</span>
+                      <button type="button" onClick={() => adjustTeacherScore(student.id,+1,scoreBoardDate,"teacher_communication")} className="w-4 h-4 bg-orange-50 text-orange-600 rounded flex items-center justify-center font-bold">+</button>
+                    </div>
+                  </td>
+                  <td className="p-1 text-center font-black text-blue-800 bg-blue-50/50">{cumulative}점</td>
+                  <td className="p-1 text-center bg-slate-100 flex justify-center gap-1.5 items-center">
+                    <span className="font-black text-blue-700">{silverTokens}</span>
+                    <button type="button" onClick={() => { setEditTokenAmount((spentTokens||{})[student.id]||0); setTokenManageStudent(student); }} className="bg-white border text-[8px] px-1 py-0.5 rounded">관리</button>
+                  </td>
+                  <td className="p-1 text-center"><button type="button" onClick={() => setScoreModalStudent(student)} className="text-[8px] bg-white border px-1.5 py-0.5 rounded shadow-sm">보기</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+)}

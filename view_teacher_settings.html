@@ -1,0 +1,200 @@
+{teacherTab === "settings" && (
+  <div className="animate-in fade-in space-y-4 max-w-5xl mx-auto">
+
+    {/* ── 학급 목표 설정 */}
+    <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+      <h2 className="text-sm font-black text-gray-800 mb-3 flex items-center gap-1.5"><Target className="w-4 h-4 text-blue-600"/> 학급 목표 설정</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+          <label className="block text-xs font-bold text-emerald-700 mb-1">🐢 독서 마라톤 목표 (권)</label>
+          <div className="flex gap-2 items-center">
+            <input type="number" value={readingGoal} onChange={e => setReadingGoal(Number(e.target.value))} className="flex-1 p-2 border rounded text-sm font-bold outline-none focus:border-emerald-400" min="1"/>
+            <button onClick={() => saveToDB({ readingGoal })} className="bg-emerald-600 text-white px-3 py-2 rounded text-xs font-bold hover:bg-emerald-700">저장</button>
+          </div>
+          <p className="text-[9px] text-emerald-600 mt-1">현재 목표: {readingGoal.toLocaleString()}권</p>
+        </div>
+        <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
+          <label className="block text-xs font-bold text-blue-700 mb-1">🏆 학급 누적 점수 목표</label>
+          <div className="flex gap-2 items-center">
+            <input type="number" value={classScoreGoal} onChange={e => setClassScoreGoal(Number(e.target.value))} className="flex-1 p-2 border rounded text-sm font-bold outline-none focus:border-blue-400" min="1"/>
+            <button onClick={() => saveToDB({ classScoreGoal })} className="bg-blue-600 text-white px-3 py-2 rounded text-xs font-bold hover:bg-blue-700">저장</button>
+          </div>
+          <p className="text-[9px] text-blue-600 mt-1">현재 목표: {classScoreGoal.toLocaleString()}점</p>
+        </div>
+        <div className="bg-orange-50 p-3 rounded-lg border border-orange-200">
+          <label className="block text-xs font-bold text-orange-700 mb-1">📝 독서 감상문 최소 글자수</label>
+          <div className="flex gap-2 items-center">
+            <input type="number" value={readingCharLimit} onChange={e => setReadingCharLimit(Number(e.target.value))} className="flex-1 p-2 border rounded text-sm font-bold outline-none focus:border-orange-400" min="0"/>
+            <button onClick={() => saveToDB({ readingCharLimit })} className="bg-orange-500 text-white px-3 py-2 rounded text-xs font-bold hover:bg-orange-600">저장</button>
+          </div>
+          <p className="text-[9px] text-orange-600 mt-1">현재 최소: {readingCharLimit}자</p>
+        </div>
+      </div>
+    </div>
+
+    {/* ── 학생 명단 / 역할 관리 */}
+    <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+      <div className="flex justify-between items-center mb-3">
+        <h2 className="text-sm font-black text-gray-800 flex items-center gap-1.5"><Users className="w-4 h-4 text-indigo-600"/> 학생 명단 / 역할 관리</h2>
+        <div className="flex gap-1 flex-wrap justify-end">
+          <button onClick={handleAddStudent} className="bg-teal-500 text-white px-2 py-1 rounded text-[9px] font-bold hover:bg-teal-600">+ 전입생</button>
+          <button onClick={requestShuffleRoles} className="bg-indigo-500 text-white px-2 py-1 rounded text-[9px] font-bold hover:bg-indigo-600">🎲 역할 랜덤</button>
+          <button onClick={generatePasswords} className="bg-slate-500 text-white px-2 py-1 rounded text-[9px] font-bold hover:bg-slate-600">🔑 비번 생성</button>
+          <button onClick={copyToClipboard} className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-[9px] font-bold hover:bg-gray-200">📋 복사</button>
+          <button onClick={saveStudentSettings} className="bg-blue-600 text-white px-2 py-1.5 rounded text-[9px] font-bold hover:bg-blue-700">💾 저장</button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[10px] border-collapse min-w-[600px]">
+          <thead><tr className="bg-gray-50 border-b text-gray-500"><th className="p-1.5 text-center w-8">번호</th><th className="p-1.5 text-center w-16">이름</th><th className="p-1.5 text-center w-10">성별</th><th className="p-1.5">역할</th><th className="p-1.5 text-center w-16">비밀번호</th><th className="p-1.5 text-center w-10">잠금</th><th className="p-1.5 text-center w-8">삭제</th></tr></thead>
+          <tbody>
+            {editingStudents.map((s, i) => (
+              <tr key={i} className="border-b hover:bg-indigo-50/30 transition-colors"
+                draggable onDragStart={e => handleDragStartStudent(e, i)} onDragOver={e => e.preventDefault()} onDrop={e => handleDropStudent(e, i)}>
+                <td className="p-1 text-center font-bold text-gray-500">{s.id}</td>
+                <td className="p-1"><input value={s.name} onChange={e => handleEditStudent(i,"name",e.target.value)} className="w-full p-0.5 border-b border-transparent focus:border-indigo-400 outline-none font-bold text-center bg-transparent"/></td>
+                <td className="p-1 text-center">
+                  <select value={s.gender} onChange={e => handleEditStudent(i,"gender",e.target.value)} className="text-[9px] border rounded p-0.5 outline-none bg-white">
+                    <option value="M">남</option><option value="F">여</option>
+                  </select>
+                </td>
+                <td className="p-1">
+                  <div className="flex gap-1 items-center" onDragOver={e => e.preventDefault()} onDrop={e => handleDropStudent(e, i)}>
+                    <input value={s.role} onChange={e => handleEditStudent(i,"role",e.target.value)} className="flex-1 p-0.5 border-b border-transparent focus:border-indigo-400 outline-none text-indigo-800 font-bold bg-transparent"/>
+                    <span className="text-[8px] text-gray-300 cursor-grab">⠿</span>
+                  </div>
+                </td>
+                <td className="p-1"><input value={s.password} onChange={e => handleEditStudent(i,"password",e.target.value)} className="w-full p-0.5 border-b border-transparent focus:border-indigo-400 outline-none text-center font-bold bg-transparent"/></td>
+                <td className="p-1 text-center"><button onClick={() => handleEditStudent(i,"isLocked",!s.isLocked)} className={`${s.isLocked?"text-red-500":"text-gray-300"} hover:text-red-400`}>{s.isLocked?<Lock className="w-3.5 h-3.5 inline"/>:<Unlock className="w-3.5 h-3.5 inline"/>}</button></td>
+                <td className="p-1 text-center"><button onClick={() => handleRemoveStudent(i)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3.5 h-3.5"/></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {/* ── 역할 풀 & 역할별 배점 */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+        <h2 className="text-sm font-black text-gray-800 mb-2 flex items-center gap-1.5"><Star className="w-4 h-4 text-yellow-500"/> 역할 풀 목록</h2>
+        <textarea value={localRolePool} onChange={e => setLocalRolePool(e.target.value)} rows={10} className="w-full text-[10px] p-2 border rounded outline-none font-bold text-gray-700 focus:border-yellow-400 resize-none"/>
+        <button onClick={saveRolePool} className="mt-2 w-full bg-yellow-500 text-white py-1.5 rounded text-[10px] font-bold hover:bg-yellow-600">목록 저장</button>
+        <div className="mt-3 pt-3 border-t border-gray-100">
+          <p className="text-[10px] font-bold text-gray-600 mb-1.5">역할 일괄 교체</p>
+          <div className="flex flex-wrap gap-1 mb-2">
+            {rolePool.map(r => <span key={r} onClick={() => { setRenameOldRole(r); setRenameNewRole(r); }} className={`text-[8px] px-1.5 py-0.5 rounded border cursor-pointer ${renameOldRole===r?"bg-indigo-100 border-indigo-400 text-indigo-800":"bg-gray-50 text-gray-600"}`}>{r}</span>)}
+          </div>
+          {renameOldRole && (
+            <div className="space-y-1.5">
+              <p className="text-[9px] text-gray-500">선택: <strong className="text-indigo-700">{renameOldRole}</strong></p>
+              <input value={renameNewRole} onChange={e => setRenameNewRole(e.target.value)} className="w-full p-1.5 text-xs border rounded outline-none focus:border-indigo-400"/>
+              <label className="flex items-center gap-1.5 text-[9px] text-gray-600 cursor-pointer"><input type="checkbox" checked={renameUpdateHistory} onChange={e => setRenameUpdateHistory(e.target.checked)} className="rounded"/> 과거 기록도 교체</label>
+              <button onClick={executeRoleRename} className="w-full bg-indigo-500 text-white py-1 rounded text-[9px] font-bold hover:bg-indigo-600">교체 실행</button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+        <div className="flex justify-between items-center mb-2">
+          <h2 className="text-sm font-black text-gray-800 flex items-center gap-1.5"><Zap className="w-4 h-4 text-orange-500"/> 역할별 배점</h2>
+          <button onClick={saveRoleSettings} className="bg-orange-500 text-white px-2 py-1 rounded text-[9px] font-bold hover:bg-orange-600">저장</button>
+        </div>
+        <div className="space-y-1.5 max-h-80 overflow-y-auto custom-scrollbar pr-1">
+          {rolePool.map(role => (
+            <div key={role} className="flex items-center gap-2 bg-gray-50 p-1.5 rounded border border-gray-100">
+              <span className="flex-1 text-[9px] font-bold text-gray-700 truncate">{role}</span>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-[8px] text-blue-600 font-bold">+</span>
+                <input type="number" value={roleSettings[role]?.plus !== undefined ? roleSettings[role].plus : 1} onChange={e => handleRoleSettingChange(role,"plus",e.target.value)} className="w-12 text-[9px] p-0.5 border rounded text-center outline-none focus:border-blue-400"/>
+                <span className="text-[8px] text-red-600 font-bold">-</span>
+                <input type="number" value={roleSettings[role]?.minus !== undefined ? roleSettings[role].minus : -1} onChange={e => handleRoleSettingChange(role,"minus",e.target.value)} className="w-12 text-[9px] p-0.5 border rounded text-center outline-none focus:border-red-400"/>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    {/* ── 개요 화면 위젯 설정 & 랭킹 설정 */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+        <h2 className="text-sm font-black text-gray-800 mb-3 flex items-center gap-1.5"><Layout className="w-4 h-4 text-teal-600"/> 개요 화면 위젯 설정</h2>
+        <div className="space-y-2">
+          {[["marathon","독서 마라톤"],["statusBoard","상태 보드"],["readingStatus","독서 현황"],["teacherMemo","선생님 메모"],["ranking","랭킹"]].map(([key, label]) => (
+            <div key={key} className="flex items-center justify-between bg-gray-50 p-2 rounded border border-gray-100">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={overviewConfig[key]?.visible !== false} onChange={e => updateOverviewConfig(key,"visible",e.target.checked)} className="rounded"/>
+                <span className="text-xs font-bold text-gray-700">{label}</span>
+              </label>
+              <select value={overviewConfig[key]?.width||"full"} onChange={e => updateOverviewConfig(key,"width",e.target.value)} className="text-[9px] border rounded p-0.5 outline-none bg-white">
+                <option value="full">전체 너비</option><option value="half">절반 너비</option>
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+        <div className="flex justify-between items-center mb-3">
+          <h2 className="text-sm font-black text-gray-800 flex items-center gap-1.5"><BarChart className="w-4 h-4 text-indigo-600"/> 랭킹 설정</h2>
+          <button onClick={addRankingConfig} className="bg-indigo-500 text-white px-2 py-1 rounded text-[9px] font-bold hover:bg-indigo-600">+ 추가</button>
+        </div>
+        <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar pr-1">
+          {rankingConfigs.map(rc => (
+            <div key={rc.id} className="bg-gray-50 p-2 rounded border border-gray-100 space-y-1.5">
+              <div className="flex gap-1">
+                <input value={rc.title} onChange={e => updateRankingConfig(rc.id,"title",e.target.value)} placeholder="랭킹 제목" className="flex-1 p-1 text-[9px] border rounded outline-none focus:border-indigo-400 font-bold"/>
+                <button onClick={() => removeRankingConfig(rc.id)} className="text-red-400 hover:text-red-600 px-1"><Trash2 className="w-3 h-3"/></button>
+              </div>
+              <div className="flex gap-1">
+                <select value={rc.type} onChange={e => updateRankingConfig(rc.id,"type",e.target.value)} className="text-[9px] border rounded p-1 outline-none bg-white flex-1">
+                  <option value="cumulative">누적 상점</option>
+                  <option value="weekly">주간 상점</option>
+                  <option value="keyword">역할 키워드</option>
+                  <option value="reading">독서 마라톤</option>
+                </select>
+                {rc.type==="keyword" && <input value={rc.keyword} onChange={e => updateRankingConfig(rc.id,"keyword",e.target.value)} placeholder="키워드 (|로 구분)" className="flex-1 p-1 text-[9px] border rounded outline-none focus:border-indigo-400"/>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    {/* ── 커스텀 메뉴 링크 */}
+    <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+      <h2 className="text-sm font-black text-gray-800 mb-3 flex items-center gap-1.5"><ExternalLink className="w-4 h-4 text-blue-600"/> 학생 화면 바로가기 메뉴</h2>
+      <div className="flex gap-2 mb-3">
+        <input type="text" value={newLinkTitle} onChange={e => setNewLinkTitle(e.target.value)} placeholder="메뉴 이름" className="flex-1 p-1.5 text-xs border rounded outline-none focus:border-blue-400"/>
+        <input type="text" value={newLinkUrl} onChange={e => setNewLinkUrl(e.target.value)} placeholder="URL (https://...)" className="flex-1 p-1.5 text-xs border rounded outline-none focus:border-blue-400"/>
+        <button onClick={handleAddCustomLink} className="bg-blue-600 text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-blue-700 shrink-0">추가</button>
+      </div>
+      <div className="space-y-1.5">
+        {customLinks.map(link => (
+          <div key={link.id} className="flex justify-between items-center bg-gray-50 p-2 rounded border border-gray-100">
+            <div><p className="text-xs font-bold text-gray-800">{link.title}</p><p className="text-[9px] text-gray-500">{link.url}</p></div>
+            <button onClick={() => handleDeleteCustomLink(link.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3.5 h-3.5"/></button>
+          </div>
+        ))}
+        {customLinks.length === 0 && <p className="text-[10px] text-gray-400 text-center py-2">등록된 메뉴가 없습니다.</p>}
+      </div>
+    </div>
+
+    {/* ── 비밀번호 변경 & 전체 초기화 */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+        <h2 className="text-sm font-black text-gray-800 mb-3 flex items-center gap-1.5"><Lock className="w-4 h-4 text-slate-600"/> 선생님 비밀번호 변경</h2>
+        <div className="flex gap-2">
+          <input type="password" id="newTeacherPw" placeholder="새 비밀번호" className="flex-1 p-2 border rounded text-sm outline-none focus:border-slate-400"/>
+          <button onClick={() => { const el=document.getElementById("newTeacherPw"); changeTeacherPassword(el.value); el.value=""; }} className="bg-slate-700 text-white px-3 py-2 rounded text-xs font-bold hover:bg-slate-800">변경</button>
+        </div>
+      </div>
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-red-100">
+        <h2 className="text-sm font-black text-red-700 mb-3 flex items-center gap-1.5">⚠️ 위험 구역</h2>
+        <button onClick={resetAllRecords} className="w-full bg-red-600 text-white py-2 rounded text-xs font-bold hover:bg-red-700">전체 데이터 초기화</button>
+        <p className="text-[9px] text-red-400 mt-1 text-center">모든 점수·기록이 삭제됩니다</p>
+      </div>
+    </div>
+
+  </div>
+)}

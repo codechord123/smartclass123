@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>스마트 학급 관리 시스템</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <?!= include('styles') ?>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans">
+  <div id="root"></div>
+
+  <script type="text/babel" data-type="module">
+<?!= include('js_imports') ?>
+<?!= include('js_firebase') ?>
+
+function App() {
+
+  /* ── 1. 상태 관리 ──────────────────────────────── */
+<?!= include('js_state') ?>
+
+  /* ── 2. DB 동기화 ──────────────────────────────── */
+<?!= include('js_db') ?>
+
+  /* ── 3. 비즈니스 로직 ──────────────────────────── */
+<?!= include('js_logic') ?>
+<?!= include('js_logic2') ?>
+<?!= include('js_logic3') ?>
+
+  /* ── 4. 렌더 헬퍼 ──────────────────────────────── */
+<?!= include('js_render') ?>
+
+  /* ── 5. 화면 조립 ──────────────────────────────── */
+  let content = null;
+
+  if (!authStatus.type) {
+    content = (<?!= include('view_login') ?>);
+
+  } else if (authStatus.type === "student") {
+    const myInfo = students.find(s => s.id === authStatus.user.id);
+    const myRole = myInfo?.role || "";
+
+    if (!myRole || myRole === "역할 없음") {
+      content = (
+        <div className="min-h-screen bg-gray-50 p-6 flex flex-col items-center justify-center text-center">
+          <ShieldCheck className="w-16 h-16 text-gray-400 mb-4" />
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">아직 부여된 역할이 없습니다!</h2>
+          <button type="button" onClick={logout}
+            className="px-6 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg mt-4 flex items-center gap-2">
+            <LogOut className="w-4 h-4" /> 로그아웃
+          </button>
+        </div>
+      );
+    } else {
+      content = (<?!= include('view_student') ?>);
+    }
+
+  } else {
+    content = (<?!= include('view_teacher') ?>);
+  }
+
+  return (
+    <>
+      {content}
+      <?!= include('view_modals') ?>
+    </>
+  );
+}
+
+const root = createRoot(document.getElementById('root'));
+root.render(<App />);
+  </script>
+</body>
+</html>

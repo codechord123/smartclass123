@@ -1,0 +1,18 @@
+import React, { useState, useEffect } from "https://esm.sh/react@18.2.0";
+import { createRoot } from "https://esm.sh/react-dom@18.2.0/client";
+import {
+  Users, ClipboardList, CheckSquare, LogOut, ShieldCheck, UserCheck, Download, RefreshCw,
+  ChevronLeft, ChevronRight, CheckCircle2, Circle, CalendarSearch, Shuffle, Trash2, Settings,
+  Trophy, Key, Copy, Lock, Search, Coins, Target, Gift, Save, UserPlus, UserMinus, Unlock,
+  MessageSquare, Send, ChevronDown, ChevronUp, BarChart, BookOpen, GripHorizontal, Star,
+  MessageCircle, Mic, Headphones, LayoutDashboard, Medal, Edit3, FileEdit,
+  CornerDownRight, X, Store, ListOrdered, Bell, ExternalLink, Link, Eye, EyeOff, LayoutGrid
+} from "https://esm.sh/lucide-react@0.292.0?deps=react@18.2.0";
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import {
+  initializeFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc,
+  getDocs, collection, query, orderBy, limit, startAfter,
+  increment, deleteField, onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";

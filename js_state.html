@@ -1,0 +1,179 @@
+// ── 날짜 헬퍼 (상태 초기화에 사용)
+const getLocalDateString = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+// ── 기본 데이터 (설정 탭에서 자유롭게 변경 가능)
+const genderMap = {
+  "가동민":"M","김선유":"M","김수형":"M","김예원":"F","김용훈":"M","김원준":"M",
+  "김주아":"F","김찬우":"M","김하영":"F","문서우":"F","박찬":"M","배한민":"M",
+  "유선재":"F","윤재익":"M","이다인":"F","이서이":"F","이서희":"F","이채연":"F",
+  "임유나":"F","정지수":"M","조수아":"F","조이환":"M","최지완":"M","한민종":"M","홍아영":"F"
+};
+
+const defaultRoles = [
+  "반장","부반장","아침 시간 관리자","말차례 경청 지킴이",
+  "학습&숙제 관리자 (남)","학습&숙제 관리자 (여)","쉬는 시간 정리 지킴이 A","쉬는 시간 정리 지킴이 B",
+  "테크 매니저 A","테크 매니저 B","우편 배달부","창틀 환경 요정 A","창틀 환경 요정 B",
+  "청소함 관리자 A","청소함 관리자 B","쓰레기통 관리자","분리수거 전문가 A","분리수거 전문가 B",
+  "에너지 보안관","우유 지킴이","급식 시간 질서 지킴이 A","급식 시간 질서 지킴이 B",
+  "도서 관리인 A","거북이 독서 지킴이","도서 관리인 B"
+];
+
+const realNames = Object.keys(genderMap);
+
+// ── 익명 게시글 기준일 (이 날짜 이전 글은 자동 익명 처리)
+const ANONYMOUS_CUTOFF = new Date("2026-04-22T00:00:00+09:00").getTime();
+
+// ── Firebase / Auth 상태
+const [dbUser, setDbUser] = useState(null);
+const [isDBLoaded, setIsDBLoaded] = useState(false);
+
+// ── 로그인 상태
+const [authStatus, setAuthStatus] = useState({ type: null, user: null });
+const [loginTab, setLoginTab] = useState("student");
+const [selectedId, setSelectedId] = useState(1);
+const [passwordInput, setPasswordInput] = useState("");
+const [error, setError] = useState("");
+
+// ── 공통 UI
+const [confirmModal, setConfirmModal] = useState(null);
+const [toastMsg, setToastMsg] = useState("");
+
+// ── 학생 명단
+const [students, setStudents] = useState(() =>
+  Array.from({ length: 25 }, (_, i) => ({
+    id: i + 1,
+    name: realNames[i] || `학생${i+1}`,
+    role: defaultRoles[i] || "역할 없음",
+    password: "",
+    isLocked: false,
+    gender: genderMap[realNames[i]] || "M",
+  }))
+);
+const [editingStudents, setEditingStudents] = useState(students);
+
+// ── 역할 풀
+const [rolePool, setRolePool] = useState(defaultRoles);
+const [localRolePool, setLocalRolePool] = useState(defaultRoles.join("\n"));
+const [roleSettings, setRoleSettings] = useState({});
+const [renameOldRole, setRenameOldRole] = useState("");
+const [renameNewRole, setRenameNewRole] = useState("");
+const [renameUpdateHistory, setRenameUpdateHistory] = useState(false);
+
+// ── 점수 / 토큰
+const [records, setRecords] = useState({});
+const [spentTokens, setSpentTokens] = useState({});
+const [spentClassGoldTokens, setSpentClassGoldTokens] = useState(0);
+const [selectedDate, setSelectedDate] = useState(getLocalDateString(new Date()));
+const [scoreBoardDate, setScoreBoardDate] = useState(getLocalDateString(new Date()));
+
+// ── 독서 마라톤
+const [booksRead, setBooksRead] = useState({});
+// 🆕 목표 권수를 UI에서 변경 가능 (설정 탭 참고)
+const [readingGoal, setReadingGoal] = useState(1250);
+
+// ── 학급 점수 목표
+// 🆕 목표 점수를 UI에서 변경 가능 (설정 탭 참고)
+const [classScoreGoal, setClassScoreGoal] = useState(1562500);
+
+// ── 독서 감상문
+const [readingCharLimit, setReadingCharLimit] = useState(700);
+const [readingReports, setReadingReports] = useState([]);
+const [lastReportDoc, setLastReportDoc] = useState(null);
+const [hasMoreReports, setHasMoreReports] = useState(true);
+const [loadingReports, setLoadingReports] = useState(false);
+const [reportForm, setReportForm] = useState({ title:"", author:"", publisher:"", scene:"", quote:"", summary:"", thoughts:"" });
+const [isReportAnonymous, setIsReportAnonymous] = useState(false);
+const [expandedReportId, setExpandedReportId] = useState(null);
+const [editingReportId, setEditingReportId] = useState(null);
+const [reportCommentInputs, setReportCommentInputs] = useState({});
+const [readingSearch, setReadingSearch] = useState("");
+const [studentReadingSubTab, setStudentReadingSubTab] = useState("write");
+
+// ── 건의 게시판
+const [suggestions, setSuggestions] = useState([]);
+const [lastSuggestionDoc, setLastSuggestionDoc] = useState(null);
+const [hasMoreSuggestions, setHasMoreSuggestions] = useState(true);
+const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+const [suggestionTitle, setSuggestionTitle] = useState("");
+const [suggestionInput, setSuggestionInput] = useState("");
+const [isAnonymous, setIsAnonymous] = useState(false);
+const [isAnnouncement, setIsAnnouncement] = useState(false);
+const [selectedSuggestionId, setSelectedSuggestionId] = useState(null);
+const [commentInputs, setCommentInputs] = useState({});
+const [replyingTo, setReplyingTo] = useState(null);
+const [suggestionSearch, setSuggestionSearch] = useState("");
+
+// ── 자리 배치
+const [seatingTab, setSeatingTab] = useState("classroom");
+const [classroomSeating, setClassroomSeating] = useState(new Array(35).fill(null));
+const [secretClassroomSeating, setSecretClassroomSeating] = useState(new Array(35).fill(null));
+const [savedClassroomSeating, setSavedClassroomSeating] = useState({});
+const [seatingSaveName, setSeatingSaveName] = useState("");
+const [isSecretModalOpen, setIsSecretModalOpen] = useState(false);
+const [tempSecretSeating, setTempSecretSeating] = useState([]);
+const [classroomHistory, setClassroomHistory] = useState({});
+const [lockedSeats, setLockedSeats] = useState(new Array(35).fill(false));
+const [gridConfig, setGridConfig] = useState(new Array(35).fill(1));
+const [isLayoutEditMode, setIsLayoutEditMode] = useState(false);
+const [draggedClassroomIdx, setDraggedClassroomIdx] = useState(null);
+
+// ── 급식 자리
+const [lunchHistory, setLunchHistory] = useState({});
+const [currentLunchBoys, setCurrentLunchBoys] = useState([]);
+const [currentLunchGirls, setCurrentLunchGirls] = useState([]);
+const [lunchDateInput, setLunchDateInput] = useState(`${new Date().getMonth()+1}월 ${new Date().getDate()}일 급식`);
+const [draggedLunchInfo, setDraggedLunchInfo] = useState(null);
+
+// ── 코인 / 상점
+const [shopItems, setShopItems] = useState([
+  { id: 1, name: "간식 1개", price: 10 },
+  { id: 2, name: "자리 우선 선택권", price: 20 },
+  { id: 3, name: "숙제 면제권 1회", price: 30 },
+]);
+const [coinRequests, setCoinRequests] = useState([]);
+const [tokenManageStudent, setTokenManageStudent] = useState(null);
+const [manageGoldTokenOpen, setManageGoldTokenOpen] = useState(false);
+const [editTokenAmount, setEditTokenAmount] = useState(0);
+
+// ── 보상 테이블
+const defaultSilverRewards = { 10:"간식 1개",20:"자리 우선 선택권",30:"숙제 면제권 1회",40:"음료수 교환권",50:"자유시간 10분",60:"음악 신청권",70:"보드게임 1회권",80:"선생님과 산책",90:"영화 감상권(개인)",100:"문화상품권 5천원" };
+const defaultGoldRewards = { 10:"체육시간 10분 연장",20:"점심시간 10분 연장",30:"학급 보드게임 1시간",40:"아이스크림 파티",50:"영화 감상 (1교시)",60:"피자 파티",70:"숙제 없는 날",80:"체육대회",90:"야외 수업",100:"과자 파티 및 자율활동" };
+const [silverRewards, setSilverRewards] = useState(defaultSilverRewards);
+const [goldRewards, setGoldRewards] = useState(defaultGoldRewards);
+
+// ── 선생님 메모
+const [teacherMemo, setTeacherMemo] = useState("");
+const [teacherMemoFontSize, setTeacherMemoFontSize] = useState(14);
+const [teacherPassword, setTeacherPassword] = useState("05041106");
+
+// ── 커스텀 학생 메뉴 (외부 링크)
+const [customLinks, setCustomLinks] = useState([]);
+const [newLinkTitle, setNewLinkTitle] = useState("");
+const [newLinkUrl, setNewLinkUrl] = useState("");
+
+// ── 개요 화면 위젯 설정
+const defaultOverviewConfig = {
+  marathon:     { visible: true, width: 'full' },
+  statusBoard:  { visible: true, width: 'full' },
+  readingStatus:{ visible: true, width: 'half' },
+  teacherMemo:  { visible: true, width: 'half' },
+  ranking:      { visible: true, width: 'full' },
+};
+const [overviewConfig, setOverviewConfig] = useState(defaultOverviewConfig);
+
+// ── 랭킹 설정
+const defaultRankingConfigs = [
+  { id: 1, title: "전체 상점 Top5",    type: "cumulative", keyword: "" },
+  { id: 2, title: "이번주 상점 Top5",  type: "weekly",     keyword: "" },
+  { id: 3, title: "행감바 Top5",       type: "keyword",    keyword: "행감바" },
+  { id: 4, title: "말차례·경청 Top5",  type: "keyword",    keyword: "말차례|경청" },
+  { id: 5, title: "독서 마라톤 Top5",  type: "reading",    keyword: "" },
+];
+const [rankingConfigs, setRankingConfigs] = useState(defaultRankingConfigs);
+
+// ── 기타 모달
+const [scoreModalStudent, setScoreModalStudent] = useState(null);
+const [selectedRoleStat, setSelectedRoleStat] = useState(null);
+const [teacherTab, setTeacherTab] = useState("overview");
+const [studentTab, setStudentTab] = useState("overview");

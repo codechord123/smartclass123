@@ -1,0 +1,170 @@
+{/* ── 확인 모달 */}
+confirmModal && (
+  <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setConfirmModal(null)}>
+    <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full" onClick={e => e.stopPropagation()}>
+      <h3 className="text-base font-black text-gray-800 mb-2">{confirmModal.title}</h3>
+      <p className="text-sm text-gray-600 mb-5 whitespace-pre-wrap">{confirmModal.message}</p>
+      <div className="flex gap-2">
+        <button onClick={() => setConfirmModal(null)} className="flex-1 py-2 border border-gray-200 rounded-lg text-sm font-bold text-gray-600 hover:bg-gray-50">취소</button>
+        <button onClick={confirmModal.onConfirm} className="flex-1 py-2 bg-red-600 text-white rounded-lg text-sm font-bold hover:bg-red-700">확인</button>
+      </div>
+    </div>
+  </div>
+)
+}
+
+{/* ── 토스트 메시지 */}
+{toastMsg && (
+  <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-xl z-50 animate-in fade-in slide-in-from-bottom-4">
+    {toastMsg}
+  </div>
+)}
+
+{/* ── 몰래 자리 모달 */}
+{isSecretModalOpen && (
+  <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={() => setIsSecretModalOpen(false)}>
+    <div className="bg-white rounded-2xl shadow-2xl p-4 max-w-2xl w-full" onClick={e => e.stopPropagation()}>
+      <div className="flex justify-between items-center mb-3">
+        <h3 className="text-sm font-black text-gray-800">🤫 몰래 자리 배치</h3>
+        <button onClick={() => setIsSecretModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5"/></button>
+      </div>
+      <div className="mb-3 text-center"><div className="w-1/2 mx-auto py-1 bg-gray-700 text-white text-center rounded font-bold text-[10px] mb-3">교 탁</div></div>
+      <div className="grid grid-cols-7 gap-1.5">
+        {tempSecretSeating.map((student, index) => {
+          const isDesk = gridConfig[index] > 0;
+          if (!isDesk) return <div key={index} className="aspect-[4/3]"></div>;
+          return (
+            <div key={index} className={`relative p-1 rounded-lg flex flex-col items-center justify-center border aspect-[4/3] ${student?(student.gender==="M"?"bg-blue-50 border-blue-200":"bg-pink-50 border-pink-200"):"bg-gray-50 border-dashed border-gray-200"}`}>
+              {student && <span className={`text-[9px] font-bold ${student.gender==="M"?"text-blue-800":"text-pink-800"}`}>{student.name}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-end gap-2 mt-4">
+        <button onClick={() => setIsSecretModalOpen(false)} className="px-4 py-2 border rounded-lg text-xs font-bold text-gray-600 hover:bg-gray-50">닫기</button>
+        <button onClick={() => { setClassroomSeating(tempSecretSeating); saveToDB({ classroomSeating: tempSecretSeating }); setIsSecretModalOpen(false); showToast("몰래 자리가 적용되었습니다!"); }} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700">이 자리로 확정</button>
+      </div>
+    </div>
+  </div>
+)}
+
+{/* ── 점수 상세 모달 */}
+{scoreModalStudent && (
+  <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setScoreModalStudent(null)}>
+    <div className="bg-white rounded-2xl shadow-2xl p-5 max-w-lg w-full max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="flex justify-between items-center mb-3 shrink-0">
+        <h3 className="text-sm font-black text-gray-800">{scoreModalStudent.id}번 {scoreModalStudent.name} 점수 상세</h3>
+        <button onClick={() => setScoreModalStudent(null)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5"/></button>
+      </div>
+      <div className="overflow-y-auto flex-1 custom-scrollbar">
+        {(() => {
+          const { cumulative } = getDetailedScoresByDate(scoreModalStudent.id, scoreBoardDate);
+          const allDates = Object.keys(records || {}).filter(d => {
+            const dr = records[d] || {};
+            return Object.keys(dr).some(cat => Object.keys(dr[cat]||{}).some(sid => parseInt(sid)===scoreModalStudent.id && dr[cat][sid] !== 0));
+          }).sort((a,b) => b.localeCompare(a));
+          return (
+            <div>
+              <div className="bg-blue-50 p-3 rounded-lg mb-3 text-center">
+                <p className="text-xs text-gray-500">누적 상점</p>
+                <p className="text-2xl font-black text-blue-800">{cumulative}점</p>
+              </div>
+              {allDates.length === 0 ? <p className="text-xs text-gray-400 text-center py-4">기록이 없습니다.</p> :
+                allDates.map(date => {
+                  const { dailyScore, checkedBy } = getDailyDetails(date, scoreModalStudent.id);
+                  if (dailyScore === 0 && checkedBy.length === 0) return null;
+                  return (
+                    <div key={date} className="mb-2 p-2.5 bg-gray-50 rounded-lg border border-gray-100">
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-bold text-gray-600">{date}</span>
+                        <span className={`text-[10px] font-black ${dailyScore>0?"text-blue-700":"text-red-600"}`}>{dailyScore>0?`+${dailyScore}`:dailyScore}점</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">{checkedBy.map((r,i) => <span key={i} className="text-[8px] bg-white border px-1 rounded">{r}</span>)}</div>
+                    </div>
+                  );
+                })
+              }
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  </div>
+)}
+
+{/* ── 역할 통계 수혜자 모달 */}
+{selectedRoleStat && (
+  <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setSelectedRoleStat(null)}>
+    <div className="bg-white rounded-2xl shadow-2xl p-5 max-w-sm w-full" onClick={e => e.stopPropagation()}>
+      <div className="flex justify-between items-center mb-3">
+        <h3 className="text-sm font-black text-gray-800">'{selectedRoleStat.role}' 수혜자 랭킹</h3>
+        <button onClick={() => setSelectedRoleStat(null)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5"/></button>
+      </div>
+      <div className="space-y-1.5 max-h-80 overflow-y-auto custom-scrollbar">
+        {Object.entries(selectedRoleStat.receivers||{}).sort(([,a],[,b])=>b-a).map(([name,pts],i) => (
+          <div key={name} className="flex items-center justify-between bg-indigo-50 p-2 rounded-lg border border-indigo-100">
+            <span className="text-xs font-bold text-gray-700"><span className="text-indigo-500 mr-1">{i+1}위</span>{name}</span>
+            <span className="text-xs font-black text-indigo-700">{pts>0?`+${pts}`:pts}점</span>
+          </div>
+        ))}
+        {Object.keys(selectedRoleStat.receivers||{}).length === 0 && <p className="text-xs text-gray-400 text-center py-4">수혜자가 없습니다.</p>}
+      </div>
+    </div>
+  </div>
+)}
+
+{/* ── 실버 토큰 관리 모달 */}
+{tokenManageStudent && (
+  <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setTokenManageStudent(null)}>
+    <div className="bg-white rounded-2xl shadow-2xl p-5 max-w-xs w-full" onClick={e => e.stopPropagation()}>
+      <div className="flex justify-between items-center mb-3">
+        <h3 className="text-sm font-black text-gray-800">{tokenManageStudent.name} 실버 관리</h3>
+        <button onClick={() => setTokenManageStudent(null)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5"/></button>
+      </div>
+      {(() => {
+        const td = getStudentTokenData(tokenManageStudent.id);
+        return (
+          <div className="space-y-3">
+            <div className="bg-slate-50 p-3 rounded-lg text-center">
+              <p className="text-[10px] text-gray-500">총 획득 / 사용 / 보유</p>
+              <p className="text-lg font-black text-slate-800">{td.totalSilverEarned} / {editTokenAmount} / <span className="text-blue-700">{td.totalSilverEarned - editTokenAmount}</span></p>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-gray-600 block mb-1">사용한 실버 직접 입력</label>
+              <input type="number" value={editTokenAmount} onChange={e => setEditTokenAmount(Number(e.target.value))} min="0" className="w-full p-2 border rounded text-sm font-bold outline-none focus:border-blue-400"/>
+            </div>
+            <button onClick={() => { setSpentTokens(prev => ({ ...prev, [tokenManageStudent.id]: editTokenAmount })); saveToDB({ [`spentTokens.${tokenManageStudent.id}`]: editTokenAmount }); setTokenManageStudent(null); showToast("저장 완료!"); }} className="w-full bg-blue-600 text-white py-2 rounded-lg text-sm font-bold hover:bg-blue-700">저장</button>
+          </div>
+        );
+      })()}
+    </div>
+  </div>
+)}
+
+{/* ── 학급 골드 토큰 관리 모달 */}
+{manageGoldTokenOpen && (
+  <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setManageGoldTokenOpen(false)}>
+    <div className="bg-white rounded-2xl shadow-2xl p-5 max-w-xs w-full" onClick={e => e.stopPropagation()}>
+      <div className="flex justify-between items-center mb-3">
+        <h3 className="text-sm font-black text-gray-800">학급 골드 관리</h3>
+        <button onClick={() => setManageGoldTokenOpen(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5"/></button>
+      </div>
+      {(() => {
+        const gd = getClassTokenData();
+        return (
+          <div className="space-y-3">
+            <div className="bg-yellow-50 p-3 rounded-lg text-center">
+              <p className="text-[10px] text-gray-500">총 획득 / 사용 / 보유</p>
+              <p className="text-lg font-black text-yellow-700">{gd.totalGoldEarned} / {editTokenAmount} / <span className="text-yellow-500">{gd.availableGoldTokens}</span></p>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-gray-600 block mb-1">사용한 골드 직접 입력</label>
+              <input type="number" value={editTokenAmount} onChange={e => setEditTokenAmount(Number(e.target.value))} min="0" className="w-full p-2 border rounded text-sm font-bold outline-none focus:border-yellow-400"/>
+            </div>
+            <button onClick={() => { setSpentClassGoldTokens(editTokenAmount); saveToDB({ spentClassGoldTokens: editTokenAmount }); setManageGoldTokenOpen(false); showToast("저장 완료!"); }} className="w-full bg-yellow-500 text-white py-2 rounded-lg text-sm font-bold hover:bg-yellow-600">저장</button>
+          </div>
+        );
+      })()}
+    </div>
+  </div>
+)}

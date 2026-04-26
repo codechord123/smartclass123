@@ -1,0 +1,69 @@
+{teacherTab === "coin_manage" && (
+  <div className="animate-in fade-in space-y-4 max-w-5xl mx-auto">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col h-[600px]">
+        <h2 className="text-sm font-black text-gray-800 mb-2 flex items-center gap-1.5"><Bell className="w-4 h-4 text-red-500"/> 학생 코인 요청 관리</h2>
+        <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2">
+          {coinRequests.length===0 ? <p className="text-xs text-gray-400 text-center py-8">요청 내역이 없습니다.</p> :
+            [...coinRequests].sort((a,b)=>(a.status==="pending"?-1:1)).map(req => (
+              <div key={req.id} className={`p-3 rounded-lg border ${req.status==="pending"?"bg-yellow-50 border-yellow-200":"bg-gray-50 border-gray-200"}`}>
+                <div className="flex justify-between items-start mb-2">
+                  <div>
+                    <span className="text-[10px] font-bold bg-white border px-1.5 py-0.5 rounded">{req.studentId}번 {req.studentName}</span>
+                    <h4 className="text-xs font-black text-gray-800 mt-1">{req.itemName} <span className="text-orange-500">({req.price}실버)</span></h4>
+                    <p className="text-[9px] text-gray-400 mt-0.5">{req.requestDate}</p>
+                  </div>
+                  <div>
+                    {req.status==="pending" && <div className="flex gap-1 flex-col sm:flex-row">
+                      <button onClick={() => approveCoinRequest(req)} className="bg-green-600 text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-green-700">승인 (차감)</button>
+                      <button onClick={() => rejectCoinRequest(req)} className="bg-red-500 text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-red-600">거절</button>
+                    </div>}
+                    {req.status==="approved" && <span className="text-[10px] font-bold text-green-600">✅ 승인 완료 ({req.processDate})</span>}
+                    {req.status==="rejected" && <span className="text-[10px] font-bold text-red-500">❌ 반려됨 ({req.processDate})</span>}
+                  </div>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col h-[600px]">
+        <h2 className="text-sm font-black text-gray-800 mb-2 flex items-center gap-1.5"><Store className="w-4 h-4 text-orange-500"/> 자유 상점 아이템 편집</h2>
+        <div className="bg-orange-50 p-3 rounded-lg border border-orange-100 mb-3 shrink-0 shadow-sm">
+          <div className="flex gap-2 mb-2">
+            <input type="text" id="newItemName" placeholder="새 아이템 이름" className="flex-1 p-1.5 text-xs border rounded outline-none font-bold text-gray-700 focus:border-orange-400"/>
+            <input type="number" id="newItemPrice" placeholder="가격(실버)" className="w-24 p-1.5 text-xs border rounded outline-none font-bold text-orange-600 focus:border-orange-400"/>
+          </div>
+          <button onClick={addShopItem} className="w-full bg-orange-500 text-white py-1.5 rounded text-[11px] font-bold hover:bg-orange-600">목록에 추가하기</button>
+        </div>
+        <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2 border p-2 rounded-lg bg-gray-50">
+          {shopItems.map(item => (
+            <div key={item.id} className="flex justify-between items-center bg-white p-2.5 rounded-lg border shadow-sm">
+              <div><p className="text-xs font-bold text-gray-800">{item.name}</p><p className="text-[10px] font-black text-orange-500">{item.price} 실버</p></div>
+              <button onClick={() => removeShopItem(item.id)} className="bg-red-50 text-red-500 p-1.5 rounded hover:bg-red-100"><Trash2 className="w-4 h-4"/></button>
+            </div>
+          ))}
+          {shopItems.length===0 && <p className="text-xs text-gray-400 text-center py-4">등록된 아이템이 없습니다.</p>}
+        </div>
+      </div>
+    </div>
+    <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+      <h2 className="text-sm font-black text-gray-800 mb-3 flex items-center gap-1.5"><Gift className="w-4 h-4 text-purple-600"/> 누적 토큰 달성 보상 설정</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {[["silver","개인 실버 보상","slate",silverRewards],["gold","학급 골드 보상","yellow",goldRewards]].map(([type,label,color,rewards]) => (
+          <div key={type} className={`bg-${color}-50 p-3 rounded-lg border border-${color}-200`}>
+            <h3 className={`font-black text-${color}-700 text-xs mb-2`}>{label}</h3>
+            <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+              {[10,20,30,40,50,60,70,80,90,100].map(tier => (
+                <div key={tier} className="flex items-center gap-2">
+                  <span className={`w-10 text-right font-bold text-${color}-500 text-xs`}>{tier}개:</span>
+                  <input type="text" value={rewards[tier]||""} onChange={e => handleRewardChange(type,tier,e.target.value)} className="flex-1 p-1.5 border rounded text-xs outline-none focus:border-blue-400 bg-white"/>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+)}

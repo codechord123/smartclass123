@@ -1,0 +1,203 @@
+// =========================================================
+// DB 로드 함수
+// =========================================================
+const loadSuggestions = async (isNext = false) => {
+  if (loadingSuggestions) return;
+  setLoadingSuggestions(true);
+  try {
+    let q = query(collection(db, "suggestions"), orderBy("id", "desc"), limit(10));
+    if (isNext && lastSuggestionDoc)
+      q = query(collection(db, "suggestions"), orderBy("id", "desc"), startAfter(lastSuggestionDoc), limit(10));
+
+    const snap = await getDocs(q);
+    const docs = snap.docs.map(d => d.data());
+    if (snap.docs.length > 0) setLastSuggestionDoc(snap.docs[snap.docs.length - 1]);
+    setHasMoreSuggestions(snap.docs.length === 10);
+
+    if (isNext) {
+      setSuggestions(prev => {
+        const existingIds = new Set(prev.map(p => p.id));
+        return [...prev, ...docs.filter(d => !existingIds.has(d.id))];
+      });
+    } else {
+      setSuggestions(docs);
+    }
+  } catch (e) { console.error("Suggestions load error", e); }
+  setLoadingSuggestions(false);
+};
+
+const loadReadingReports = async (isNext = false) => {
+  if (loadingReports) return;
+  setLoadingReports(true);
+  try {
+    let q = query(collection(db, "readingReports"), orderBy("id", "desc"), limit(10));
+    if (isNext && lastReportDoc)
+      q = query(collection(db, "readingReports"), orderBy("id", "desc"), startAfter(lastReportDoc), limit(10));
+
+    const snap = await getDocs(q);
+    const docs = snap.docs.map(d => d.data());
+    if (snap.docs.length > 0) setLastReportDoc(snap.docs[snap.docs.length - 1]);
+    setHasMoreReports(snap.docs.length === 10);
+
+    if (isNext) {
+      setReadingReports(prev => {
+        const existingIds = new Set(prev.map(p => p.id));
+        return [...prev, ...docs.filter(d => !existingIds.has(d.id))];
+      });
+    } else {
+      setReadingReports(docs);
+    }
+  } catch (e) { console.error("Reports load error", e); }
+  setLoadingReports(false);
+};
+
+const loadSavedSeating = async () => {
+  try {
+    const snap = await getDocs(collection(db, "savedClassroomSeating"));
+    const data = {};
+    snap.docs.forEach(doc => { data[doc.id] = doc.data().layout; });
+    setSavedClassroomSeating(data);
+  } catch(e) {}
+};
+
+const loadLunchHistory = async () => {
+  try {
+    const snap = await getDocs(collection(db, "lunchHistory"));
+    const data = {};
+    snap.docs.forEach(doc => { data[doc.id] = doc.data(); });
+    setLunchHistory(data);
+  } catch(e) {}
+};
+
+// =========================================================
+// Firebase 인증 초기화
+// =========================================================
+useEffect(() => {
+  if (!auth) { setIsDBLoaded(true); return; }
+  signInAnonymously(auth).catch(() => setIsDBLoaded(true));
+  const unsubscribe = onAuthStateChanged(auth, user => {
+    setDbUser(user);
+    if (!user) setIsDBLoaded(true);
+  });
+  return () => unsubscribe();
+}, []);
+
+// =========================================================
+// 메인 데이터 동기화 (마이그레이션 포함)
+// =========================================================
+useEffect(() => {
+  if (!dbUser || !db) return;
+
+  const performMigrationAndLoad = async () => {
+    try {
+      const docRef = doc(db, "classData", "mainState");
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        const updates = {};
+        let needsUpdate = false;
+
+        // 구버전 데이터 -> 서브컬렉션으로 마이그레이션
+        if (data.suggestions && Array.isArray(data.suggestions)) {
+          for (const s of data.suggestions) await setDoc(doc(db, "suggestions", String(s.id)), s);
+          updates.suggestions = deleteField(); needsUpdate = true;
+        }
+        if (data.readingReports && Array.isArray(data.readingReports)) {
+          for (const r of data.readingReports) await setDoc(doc(db, "readingReports", String(r.id)), r);
+          updates.readingReports = deleteField(); needsUpdate = true;
+        }
+        if (data.savedClassroomSeating) {
+          for (const [name, layout] of Object.entries(data.savedClassroomSeating))
+            await setDoc(doc(db, "savedClassroomSeating", name), { layout });
+          updates.savedClassroomSeating = deleteField(); needsUpdate = true;
+        }
+        if (data.lunchHistory) {
+          for (const [date, hist] of Object.entries(data.lunchHistory))
+            await setDoc(doc(db, "lunchHistory", date), hist);
+          updates.lunchHistory = deleteField(); needsUpdate = true;
+        }
+        if (needsUpdate) await updateDoc(docRef, updates);
+      }
+    } catch (error) {}
+
+    loadSuggestions();
+    loadReadingReports();
+    loadSavedSeating();
+    loadLunchHistory();
+  };
+
+  performMigrationAndLoad();
+
+  // 실시간 메인 상태 동기화
+  const unsub = onSnapshot(doc(db, "classData", "mainState"), snap => {
+    if (snap.exists()) {
+      const data = snap.data();
+      if (data.teacherPassword !== undefined) setTeacherPassword(String(data.teacherPassword));
+      if (data.students && Array.isArray(data.students) && data.students.length > 0) {
+        const merged = data.students.map(s => ({
+          ...s, isLocked: s.isLocked || false,
+          gender: genderMap[s.name] || s.gender || "M",
+        }));
+        setStudents(merged);
+      }
+      setRecords(data.records || {});
+      setSpentTokens(data.spentTokens || {});
+      if (data.spentClassGoldTokens !== undefined) setSpentClassGoldTokens(data.spentClassGoldTokens);
+      if (data.silverRewards) setSilverRewards(data.silverRewards);
+      if (data.goldRewards) setGoldRewards(data.goldRewards);
+      if (data.rolePool) setRolePool(data.rolePool);
+      if (data.gridConfig) setGridConfig(data.gridConfig);
+      setBooksRead(data.booksRead || {});
+      if (data.classroomSeating) setClassroomSeating(data.classroomSeating);
+      if (data.secretClassroomSeating) setSecretClassroomSeating(data.secretClassroomSeating);
+      if (data.lockedSeats) setLockedSeats(data.lockedSeats);
+      setClassroomHistory(data.classroomHistory || {});
+      if (data.readingCharLimit !== undefined) setReadingCharLimit(data.readingCharLimit);
+      if (data.teacherMemo !== undefined) setTeacherMemo(data.teacherMemo);
+      if (data.teacherMemoFontSize !== undefined) {
+        const parsed = parseInt(data.teacherMemoFontSize, 10);
+        setTeacherMemoFontSize(isNaN(parsed) ? 14 : parsed);
+      }
+      if (data.roleSettings) setRoleSettings(data.roleSettings);
+      if (data.shopItems) setShopItems(data.shopItems);
+      if (data.customLinks) setCustomLinks(data.customLinks);
+      if (data.overviewConfig) setOverviewConfig({ ...defaultOverviewConfig, ...data.overviewConfig });
+      if (data.rankingConfigs) setRankingConfigs(data.rankingConfigs);
+      // 🆕 목표 값 동기화
+      if (data.readingGoal !== undefined) setReadingGoal(data.readingGoal);
+      if (data.classScoreGoal !== undefined) setClassScoreGoal(data.classScoreGoal);
+    }
+    setIsDBLoaded(true);
+  }, () => { setIsDBLoaded(true); });
+
+  // 코인 요청 실시간 동기화
+  const unsubCoin = onSnapshot(
+    query(collection(db, "coinRequests"), orderBy("id", "desc"), limit(100)),
+    snap => { setCoinRequests(snap.docs.map(d => d.data())); }
+  );
+
+  return () => { unsub(); unsubCoin(); };
+}, [dbUser]);
+
+// 설정 탭 벗어나면 편집 상태 리셋
+useEffect(() => {
+  if (teacherTab !== "settings") {
+    setEditingStudents(students);
+    setLocalRolePool(rolePool.join("\n"));
+  }
+}, [students, rolePool, teacherTab]);
+
+// =========================================================
+// DB 저장 헬퍼
+// =========================================================
+const saveToDB = async (updateObj) => {
+  if (!dbUser || !db) return;
+  try {
+    await setDoc(doc(db, "classData", "mainState"), updateObj, { merge: true });
+  } catch (e) { showToast("데이터베이스 저장 실패"); }
+};
+
+const showToast = (msg) => {
+  setToastMsg(msg);
+  setTimeout(() => setToastMsg(""), 3000);
+};
